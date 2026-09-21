@@ -289,6 +289,171 @@ def benefit_gate_mask(
     chosen = np.asarray(benefits, dtype=np.float64) > price_per_step * refine_steps
     return chosen[bin_indices(signal, edges)]
 
+# -- mixtures over one alphabet (step 2b) -----------------------------------
+#
+# Step 2 escalated across representations (byte to bit). Step 2b stays inside
+# one representation and escalates model complexity instead, so the components
+# are several distributions over the same alphabet. Two combination rules are
+# used and they are deliberately different objects:
+#
+#   selection (a gate) picks exactly one component per symbol;
+#   mixing    (a linear pool) averages the components per symbol.
+#
+# A linear pool ``Q(s) = sum_k w_k P_k(s)`` with ``w_k >= 0`` and ``sum_k w_k
+# = 1`` is a proper distribution whenever every component is, because the sum
+# over the alphabet is ``sum_k w_k * 1``. Cross entropy only needs the pooled
+# probability of the observed symbol, which is the same linear combination of
+# the components' probabilities of that symbol. The functions below therefore
+# work on ``(rows, components)`` matrices of per-symbol probabilities and never
+# build a dense 256-value matrix, which is what makes the many-component
+# variants affordable.
+
+MIXTURE_EM_ITERATIONS = 100
+MIXTURE_EM_TOLERANCE = 1e-9
+WEIGHT_FLOOR = 1e-6
+
+def stack_component_probabilities(components: Sequence[Any]) -> Any:
+    """``(rows, components)`` matrix from a sequence of per-symbol probabilities."""
+    np = _require_numpy()
+    if len(components) < 1:
+        raise ValueError("at least one component is required")
+    stacked = np.stack([np.asarray(part, dtype=np.float64) for part in components], axis=1)
+    if stacked.ndim != 2:
+        raise ValueError("each component must be a one-dimensional array")
+    if stacked.shape[0] == 0:
+        raise ValueError("components must not be empty")
+    if float(stacked.min()) <= 0.0:
+        raise ValueError("component probabilities must be > 0")
+    return stacked
+
+def check_weights(weights: Any, components: int) -> Any:
+    np = _require_numpy()
+    values = np.asarray(weights, dtype=np.float64)
+    if values.ndim != 1 or values.size != components:
+        raise ValueError("weights must be one-dimensional with one entry per component")
+    if float(values.min()) < 0.0:
+        raise ValueError("weights must be non-negative")
+    total = float(values.sum())
+    if not math.isclose(total, 1.0, rel_tol=1e-9, abs_tol=1e-9):
+        raise ValueError("weights must sum to 1")
+    return values
+
+def mixture_probabilities(component_probabilities: Any, weights: Any) -> Any:
+    """Pooled probability of the observed symbol, one value per row."""
+    np = _require_numpy()
+    matrix = np.asarray(component_probabilities, dtype=np.float64)
+    if matrix.ndim != 2:
+        raise ValueError("component_probabilities must have shape (rows, components)")
+    values = check_weights(weights, matrix.shape[1])
+    return matrix @ values
+
+def mixture_losses(component_probabilities: Any, weights: Any) -> Any:
+    """Per-symbol loss in bits of the linear pool."""
+    np = _require_numpy()
+    return -np.log2(mixture_probabilities(component_probabilities, weights))
+
+def fit_mixture_weights(
+    component_probabilities: Any,
+    *,
+    iterations: int = MIXTURE_EM_ITERATIONS,
+    tolerance: float = MIXTURE_EM_TOLERANCE,
+) -> Any:
+    """EM for the weights of a linear pool, maximising the data likelihood.
+
+    Standard mixture EM with the components held fixed: the responsibility of
+    component ``k`` for row ``i`` is ``w_k P_k(i) / sum_j w_j P_j(i)`` and the
+    new weight is the mean responsibility. Each iteration cannot decrease the
+    log likelihood, the weights stay on the simplex by construction, and the
+    starting point is uniform, so the result is deterministic. It must only
+    ever be run on the validation split.
+    """
+    np = _require_numpy()
+    matrix = np.asarray(component_probabilities, dtype=np.float64)
+    if matrix.ndim != 2 or matrix.shape[0] == 0:
+        raise ValueError("component_probabilities must have shape (rows, components)")
+    if iterations < 1:
+        raise ValueError("iterations must be >= 1")
+    count = matrix.shape[1]
+    weights = np.full(count, 1.0 / count, dtype=np.float64)
+    for _ in range(iterations):
+        responsibilities = matrix * weights
+        totals = responsibilities.sum(axis=1, keepdims=True)
+        responsibilities /= np.where(totals > 0.0, totals, 1.0)
+        updated = responsibilities.mean(axis=0)
+        total = float(updated.sum())
+        updated = updated / total if total > 0.0 else np.full(count, 1.0 / count)
+        shift = float(np.abs(updated - weights).max())
+        weights = updated
+        if shift < tolerance:
+            break
+    return weights
+
+def fit_binned_mixture_weights(
+    component_probabilities: Any,
+    bin_index: Any,
+    bins: int,
+    *,
+    min_count: int = 1000,
+    iterations: int = MIXTURE_EM_ITERATIONS,
+) -> Any:
+    """A ``(bins, components)`` weight table, one EM fit per bin.
+
+    This is the "predict which predictor to trust" variant: the weight of each
+    component depends on a cheap context signal instead of being one global
+    vector. Bins with fewer than ``min_count`` observations fall back to the
+    globally fitted weights, which bounds how much a sparsely populated bin can
+    overfit. Fitted on validation only.
+    """
+    np = _require_numpy()
+    matrix = np.asarray(component_probabilities, dtype=np.float64)
+    indices = np.asarray(bin_index, dtype=np.int64)
+    if matrix.ndim != 2:
+        raise ValueError("component_probabilities must have shape (rows, components)")
+    if indices.ndim != 1 or indices.size != matrix.shape[0]:
+        raise ValueError("bin_index must have one entry per row")
+    if bins < 1:
+        raise ValueError("bins must be >= 1")
+    if indices.size and (int(indices.min()) < 0 or int(indices.max()) >= bins):
+        raise ValueError("bin_index values must be in [0, bins)")
+    if min_count < 1:
+        raise ValueError("min_count must be >= 1")
+    global_weights = fit_mixture_weights(matrix, iterations=iterations)
+    table = np.tile(global_weights, (bins, 1))
+    for index in range(bins):
+        rows = indices == index
+        if int(rows.sum()) >= min_count:
+            table[index] = fit_mixture_weights(matrix[rows], iterations=iterations)
+    return table
+
+def binned_mixture_losses(component_probabilities: Any, bin_index: Any, weight_table: Any) -> Any:
+    """Per-symbol loss when each row uses its bin's weight vector."""
+    np = _require_numpy()
+    matrix = np.asarray(component_probabilities, dtype=np.float64)
+    indices = np.asarray(bin_index, dtype=np.int64)
+    table = np.asarray(weight_table, dtype=np.float64)
+    if matrix.ndim != 2 or table.ndim != 2 or table.shape[1] != matrix.shape[1]:
+        raise ValueError("weight_table must have shape (bins, components)")
+    if indices.ndim != 1 or indices.size != matrix.shape[0]:
+        raise ValueError("bin_index must have one entry per row")
+    if indices.size and (int(indices.min()) < 0 or int(indices.max()) >= table.shape[0]):
+        raise ValueError("bin_index values must be in [0, bins)")
+    return -np.log2((matrix * table[indices]).sum(axis=1))
+
+def mean_lookups_per_byte(mask: Any, *, base_lookups: int = 1, extra_lookups: int = 1) -> float:
+    """Mean model lookups per byte for a cascade that escalates where ``mask``.
+
+    Step 2 counted sequential steps, which cannot separate two byte models:
+    both are one step. Within one representation the discriminating cost is how
+    many model tables are consulted.
+    """
+    np = _require_numpy()
+    decision = np.asarray(mask, dtype=bool)
+    if decision.size == 0:
+        raise ValueError("mask must not be empty")
+    if base_lookups < 0 or extra_lookups < 0:
+        raise ValueError("lookup counts must be >= 0")
+    return float(base_lookups) + float(extra_lookups) * float(decision.mean())
+
 # -- pure-Python reference --------------------------------------------------
 
 def refined_byte_distribution(
@@ -331,6 +496,36 @@ def refined_byte_distribution(
         stack.append((prefix + (0,), low, half, path * (1.0 - one)))
         stack.append((prefix + (1,), low + half, half, path * one))
     return result
+
+def mixed_distribution(
+    components: Sequence[Sequence[float]], weights: Sequence[float]
+) -> list[float]:
+    """Full linear pool of several distributions. Pure-Python reference.
+
+    Deliberately unvectorised. It exists so that the normalisation claim (a
+    linear pool of proper distributions is a proper distribution) and the
+    agreement between the numpy path and a plain loop are testable.
+    """
+    if len(components) == 0:
+        raise ValueError("at least one component is required")
+    if len(weights) != len(components):
+        raise ValueError("one weight per component is required")
+    if any(weight < 0.0 for weight in weights):
+        raise ValueError("weights must be non-negative")
+    if not math.isclose(sum(weights), 1.0, rel_tol=1e-9, abs_tol=1e-9):
+        raise ValueError("weights must sum to 1")
+    size = len(components[0])
+    for component in components:
+        if len(component) != size:
+            raise ValueError("all components must be over the same alphabet")
+        if any(value < 0.0 for value in component):
+            raise ValueError("component probabilities must be non-negative")
+        if not math.isclose(sum(component), 1.0, rel_tol=1e-9, abs_tol=1e-9):
+            raise ValueError("each component must sum to 1")
+    return [
+        sum(weight * component[symbol] for weight, component in zip(weights, components))
+        for symbol in range(size)
+    ]
 
 # -- helpers ----------------------------------------------------------------
 

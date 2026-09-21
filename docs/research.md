@@ -517,3 +517,329 @@ refinement only if a bit model appears that is competitive standalone; until
 then the cascade inherits the weaker model's weakness. Before either, consider
 whether the mixing rule itself (linear, single global weight) is the binding
 constraint, since it is the least justified choice in this design.
+
+## Step 2b: adaptive predictive model resolution
+
+### Question
+
+Step 2 falsified the stronger form of the hypothesis. The gate worked, but the
+escalation target was wrong: mixing byte N=4 with byte N=3 (2.4138 bits/byte)
+beat every bit cascade. Step 2b keeps the representation fixed at bytes and
+varies the **model** instead. Can a runtime choose predictive complexity
+dynamically within one representation, and does that move the quality versus
+compute frontier?
+
+### Novelty, stated plainly
+
+Nothing in this section is a new prediction algorithm. Adaptive model selection,
+variable-order back-off and the mixing of several context orders are established
+techniques; PPM, context mixing and variable-order Markov models all do versions
+of this, and the results below should be read as a rediscovery of known
+behaviour on a specific corpus, not as a contribution to modelling. TinyAI
+claims no novelty for the predictors or the mixing rule.
+
+The research question is a different one: whether such established techniques
+can serve as **implementations of a broader runtime abstraction** - a predictor
+interface that can select prediction resolution, model complexity and
+computational cost at runtime according to uncertainty and resource constraints.
+Any novelty this project can claim has to be demonstrated by the abstraction,
+the runtime, the interfaces, the composition model or empirical properties of
+those, not by rediscovering context mixing. This project prefers rediscovering a
+known technique experimentally, with its costs measured, to presenting it as
+new. The variants below are therefore named after the known technique wherever
+one exists, and are treated as baselines and building blocks.
+
+### Setup
+
+The frozen Step 1 split, unchanged: `data/enwik8` bytes 1,000,000 to 9,000,000,
+split contiguously into 80 per cent train (1,000,000-7,400,000), 10 per cent
+validation (7,400,000-8,200,000) and 10 per cent test (8,200,000-9,000,000).
+Corpus SHA-256 `2b49720ec4d78c3c9fabaee6...` (full value in the results file).
+Seed 20250921. Provenance: the first run (`results/model_resolution_benchmark-20260921T191626Z.json`) recorded base commit `d9d0aaa`; the Step 2b sources were uncommitted at the time and were committed immediately afterwards (see `docs/timeline.md`). Two further runs (base commits `c8f644e` and later) reproduced every non-timing number identically. Count-based byte models only, orders N = 2 to 6, additive
+smoothing, unseen contexts backing off to the smoothed unigram.
+
+Discipline. Every smoothing alpha, every gate signal, every threshold, every
+threshold direction and every weight vector is fitted or selected on the
+**validation** split. The selection is then locked and the test split is scored
+once. Nothing in this section was chosen on test. All five orders were selected
+alpha = 0.01.
+
+Alignment. Every evaluated byte has a full six-byte context, so all orders are
+scored on exactly the same 799,994 test bytes and 799,994 validation bytes. The
+Step 1 reproduction is run on Step 1's own (unaligned) evaluation set.
+
+**Step 1 reproduction, exact**: N=3 2.6849, N=4 2.5282, N=5 2.6139 bits/byte,
+matching Step 1 to four decimal places. N=2 is 3.1307 and N=6 is 2.8582.
+Unseen-context fractions on test: 0.05 per cent (N=2), 0.64 (N=3), 3.15 (N=4),
+8.70 (N=5), 16.04 (N=6) per cent.
+
+Two selection rules are kept distinct and named throughout:
+
+- **validation minimum**: the threshold and direction minimising validation
+  bits/byte.
+- **budget rule**: the smallest validation escalation rate that keeps 90 per
+  cent of the gain always-escalate buys over N=4. On this data the budget rule
+  produced **no rows at all**, because always-escalate is *worse* than N=4 on
+  validation, so the gain it is a fraction of is negative and the rule is
+  undefined. That is reported rather than quietly replaced.
+
+### Variants
+
+| Group | Variant | Known technique it is |
+| --- | --- | --- |
+| 1 | byte N=2..6 alone | order-N Markov baselines |
+| 2 | N=5 / N=6 always, backing off to N=4 on an unseen context | variable-order back-off |
+| 3 | N=4 escalating to N=5 or N=6 under a gate signal | gated variable-order selection |
+| 4 | N4/N5, N4/N6, N4/N5/N6 linear pool, one global weight vector | static context mixing |
+| 5 | N4/N5/N6 linear pool, weights from a cheap context signal | adaptive context mixing |
+| 6 | N2..N6 linear pool, one global weight vector | ordinary context mixing / PPM-like reference |
+
+Combination rules. **Selection** (a gate) picks exactly one component per byte;
+**mixing** (a linear pool `Q(s) = sum_k w_k P_k(s)`) averages them. A linear pool
+of proper distributions is proper, because summing over the alphabet gives
+`sum_k w_k = 1`; `tests/test_model_resolution.py` checks normalisation against a
+pure-Python reference. Global weights are fitted by EM on validation with
+uniform initialisation (deterministic, and each iteration cannot decrease the
+validation likelihood). Context-dependent weights are the same EM run once per
+bin, with a global-weight fallback for any bin holding fewer than 5,000
+validation bytes.
+
+The free seen-check on the higher-order context is part of **every** gate. An
+unseen N=5 or N=6 context has nothing to say, so escalating into it would only
+swap a real estimate for the back-off; keeping the check is exactly
+variable-order back-off, and any further signal restricts escalation beyond it.
+
+### Cost axes
+
+Every byte model is one sequential step, so Step 1 and Step 2's steps-per-byte
+axis cannot separate these variants. The discriminating axes are model lookups
+per byte, measured CPU seconds per MB (vectorised chunked path, `process_time`,
+divided by evaluated megabytes), peak RSS and model size.
+
+Measured cost of each gate signal, CPU s/MB, against a byte N=4 prediction at
+**0.069 s/MB**:
+
+| Gate signal | Needs the dense 256-vector | CPU s/MB | Multiple of one prediction |
+| --- | --- | --- | --- |
+| seen-check on the higher-order context | no | 0.071 | 1.0x |
+| total count of the N=4 context | no | 0.077 | 1.1x |
+| distinct successors of the N=4 context | no | 0.077 | 1.1x |
+| entropy over the observed successors only | no | 0.077 | 1.1x |
+| top probability | yes | 0.491 | 7.1x |
+| full 256-value entropy | yes | 1.293 | 18.7x |
+
+The Step 2 finding is confirmed and sharpened. The dense distribution alone
+costs 0.446 s/MB, 6.4x the prediction that produces the number the caller wants;
+the entropy on top of it costs a further 0.847 s/MB. The three cheap signals
+share one figure because the implementation returns them together, so 0.077 s/MB
+is an upper bound for any one of them.
+
+### Frontier and cost table (test split, 799,994 bytes)
+
+| Variant | bits/byte | validation | gap | escalated | lookups/byte | CPU s/MB | gain over N=4 | gain per extra CPU s/MB |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| byte N=2 alone | 3.1307 | 3.0842 | +0.0465 | - | 1.00 | 0.038 | -0.6025 | - |
+| byte N=3 alone | 2.6849 | 2.6350 | +0.0498 | - | 1.00 | 0.052 | -0.1567 | - |
+| **byte N=4 alone** | **2.5282** | 2.4506 | +0.0775 | - | 1.00 | 0.069 | 0 | - |
+| byte N=5 alone | 2.6139 | 2.5271 | +0.0868 | - | 1.00 | 0.084 | -0.0857 | negative |
+| byte N=6 alone | 2.8582 | 2.7750 | +0.0833 | - | 1.00 | 0.093 | -0.3300 | negative |
+| N=5 always, back-off to N=4 | 2.5809 | 2.4935 | +0.0873 | 0.913 | 2.00 | 0.225 | -0.0527 | negative |
+| N=6 always, back-off to N=4 | 2.6899 | 2.6097 | +0.0802 | 0.840 | 2.00 | 0.234 | -0.1617 | negative |
+| gate N4->N5, seen only | 2.5809 | 2.4935 | +0.0873 | 0.913 | 1.91 | 0.217 | -0.0527 | negative |
+| **gate N4->N5, N=4 context count** | **2.4992** | 2.4179 | +0.0813 | 0.537 | 1.54 | 0.191 | +0.0290 | 0.238 |
+| gate N4->N5, distinct successors | 2.5265 | 2.4448 | +0.0817 | 0.320 | 1.32 | 0.173 | +0.0017 | 0.017 |
+| gate N4->N5, sparse entropy | 2.5282 | 2.4506 | +0.0775 | 0.000 | 1.00 | 0.146 | 0 | - |
+| gate N4->N5, full entropy | 2.5181 | 2.4375 | +0.0806 | 0.437 | 1.44 | 1.398 | +0.0101 | 0.008 |
+| gate N4->N5, top probability | 2.5296 | 2.4481 | +0.0815 | 0.525 | 1.52 | 0.604 | -0.0014 | negative |
+| gate N4->N6, seen only | 2.6899 | 2.6097 | +0.0802 | 0.840 | 1.84 | 0.219 | -0.1617 | negative |
+| gate N4->N6, any other signal | 2.5282 | 2.4506 | +0.0775 | 0.000 | 1.00 | 0.146-1.362 | 0 | - |
+| mixture N4/N5, global weights | 2.3879 | 2.3139 | +0.0741 | - | 2.00 | 0.160 | +0.1402 | 1.542 |
+| mixture N4/N6, global weights | 2.3746 | 2.3026 | +0.0721 | - | 2.00 | 0.169 | +0.1535 | 1.533 |
+| mixture N4/N5/N6, global weights | 2.3583 | 2.2854 | +0.0729 | - | 3.00 | 0.253 | +0.1699 | 0.924 |
+| **mixture N4/N5/N6, weights by seen-pattern x count bin** | **2.3411** | 2.2679 | +0.0732 | - | 3.00 | 0.416 | +0.1871 | 0.540 |
+| mixture N4/N5/N6, weights by sparse-entropy bin | 2.3490 | 2.2754 | +0.0736 | - | 3.00 | 0.344 | +0.1792 | 0.651 |
+| **mixture N2..N6, global weights (context mixing)** | **2.2746** | 2.2102 | +0.0644 | - | 5.00 | 0.345 | +0.2536 | 0.920 |
+
+Fitted global weights (validation, EM): N4/N5 = (0.466, 0.534); N4/N6 =
+(0.614, 0.386); N4/N5/N6 = (0.466, 0.307, 0.227); N2..N6 =
+(0.048, 0.159, 0.307, 0.328, 0.159).
+
+Model size and memory: 1.5, 6.6, 17.8, 35.3 and 57.5 MB of count state for
+N = 2 to 6, holding 10,510 / 77,759 / 293,070 / 675,283 / 1,193,023 stored
+contexts. The cached per-context sparse-entropy table adds 0.08 to 9.54 MB for
+the order that uses it. **Peak RSS for the whole run, all five models resident:
+0.633 GB**, down from 0.937 GB in Step 2 and 2.33 GB in Step 1, with the same
+chunked, fixed-width approach.
+
+### The questions, answered with numbers
+
+**(a) Does the gate pay against always-expensive once its own signal is
+counted?** Against always-expensive, yes; against doing nothing, barely. N=5
+always with back-off is 2.5809 bits/byte, which is *worse* than N=4 alone
+(2.5282) at 3.3x the CPU. The best gate, escalating on the N=4 context count,
+reaches 2.4992 at 53.7 per cent escalation and 0.191 s/MB, so gating beats
+always-escalating by 0.0817 bits/byte and is the only escalation variant that
+beats the base model at all. But the win over the base model is +0.0290
+bits/byte for 2.8x the CPU. The Step 2 conclusion that the gate mechanism works
+survives; the conclusion that escalation is worth paying for does not.
+
+**(b) Which gate signal is best per unit of CPU?** The total count of the N=4
+context, by a wide margin: +0.0290 bits/byte for 0.122 extra CPU s/MB, i.e.
+0.238 bits/byte per extra s/MB. The full 256-value entropy - the signal Step 2
+used - is 31x worse per unit of CPU (0.008), because it costs 1.293 s/MB and
+buys only +0.0101. The top probability is worse than useless here: it costs
+0.491 s/MB and its validation-minimum point loses 0.0014 bits/byte on test. The
+free seen-check alone is not a usable gate; it escalates 91.3 per cent of bytes
+and reproduces always-expensive. Every signal except the count leaves the
+N4->N6 gate at zero escalation: on validation, no threshold on them made
+escalating to N=6 worth it.
+
+**(c) Do context-dependent weights beat one global weight, and beat gating?**
+Both, clearly. Context-dependent weights on the same three components give
+2.3411 against 2.3583 for one global vector, a gain of 0.0172 bits/byte, and
+they beat the best gate (2.4992) by 0.1581 bits/byte. The fitted table is
+interpretable and behaves as the hypothesis predicts: in the bin where neither
+the N=5 nor the N=6 context was seen and the N=4 count is low, N=4 carries
+weight 0.602; in the bin where both higher contexts were seen and the N=4 count
+is in the top quartile, the weights shift to (0.205, 0.350, 0.445) and N=6
+carries the most. Twelve of the sixteen bins were populated; four were empty and
+kept the global vector. The cheaper sparse-entropy binning (8 bins, all
+populated) gives 2.3490 at lower CPU (0.344 against 0.416 s/MB), so if the
+context-dependent table has to be paid for, entropy bins are the better buy.
+
+**(d) How far is plain static N=2..6 mixing, and is any of this beyond ordinary
+context mixing?** Plain mixing wins outright: 2.2746 bits/byte at five lookups
+and 0.345 s/MB, better than every adaptive variant here, including the
+context-dependent one, and at less CPU than the context-dependent N4/N5/N6
+table. Nothing measured in this section is beyond ordinary context mixing. The
+adaptive variants are *worse* than simply mixing more orders with fixed weights.
+Honest reading: within one representation and with count-based models, the
+adaptive machinery is a more expensive way of reaching a point that plain
+context mixing already passes.
+
+**(e) Validation versus test generalisation gap.** Every variant loses between
++0.0465 and +0.0873 bits/byte going from validation to test, and the gap is
+essentially flat across variants regardless of how many parameters were selected
+on validation. The context-dependent mixture (48 fitted weights across 16 bins)
+has a gap of +0.0732, statistically indistinguishable from the single global
+three-weight vector's +0.0729 and smaller than the *zero-parameter* N=4 baseline
+gap of +0.0775. So the gap is a property of the split - the test slice is
+simply harder than the validation slice - not evidence of overfitting. The
+guard rails (few bins, a 5,000-byte minimum population, a global fallback) did
+their job, and the ranking of variants on validation is preserved on test.
+
+**(f) What this implies for "predict which predictor to trust".** The idea is
+sound and measurable: the weight table learned on validation transfers to test
+and is interpretable, and the signals it needs are free or nearly free. But at
+this scale the decision it makes is worth less than simply consulting more
+models. Deciding *which* predictor to trust paid +0.0172 bits/byte; deciding to
+trust *all of them* paid +0.0864 more than that. Adaptivity pays when a lookup
+is expensive relative to the decision, and a count-table lookup is not.
+
+### What this implies for the predictor interface
+
+This is input to the Step 4 interface extraction; no protocol is implemented
+now. Listing only what the code and results actually needed:
+
+- **A distribution over the alphabet**, or at least the probability it assigns
+  to a given symbol. The mixing path only ever needed `P(observed symbol)`, not
+  the dense 256-vector, and that is what made five-component mixing affordable
+  (0.007 s/MB to mix). An interface that forces a dense vector out of every
+  predictor would have made the cheap variants 6.4x more expensive.
+- **A cheap uncertainty or support signal, separate from the prediction call.**
+  The useful signals here were the support of the context (its observation
+  count, its number of distinct successors) rather than the entropy of the
+  output. A `Prediction.uncertainty` field computed from the distribution would
+  have been the *worst* of the measured options. The interface should let a
+  predictor advertise a signal it can produce cheaply, and let the runtime pay
+  for a dense one only on request.
+- **A "do I cover this context" query that is free.** The seen-check is what
+  makes back-off expressible at all. It is a capability question, not a
+  prediction.
+- **A cost estimate per call**, in the currency the runtime is budgeting. Steps
+  per byte was sufficient in Step 2 and is useless here; lookups and measured
+  CPU per MB were both needed, and they ranked variants differently.
+- **Composition as a first-class operation**, with both selection (pick one) and
+  mixing (pool several) available, plus somewhere to hang a small fitted weight
+  table keyed on a context signal. The empirical result is that the runtime
+  should default to mixing and treat selection as the special case, which is the
+  opposite of how Step 2 framed it.
+
+### Caveats
+
+- enwik8 is Wikipedia XML markup, not clean prose. Repeated tag vocabulary
+  inflates predictability and favours high-order byte models that key on whole
+  markup tokens. A clean-prose corpus was flagged as untested in Step 2 and is
+  still untested.
+- One contiguous test slice of one corpus, one run on one machine (Apple M3,
+  8 cores, 16 GB, macOS 26.6, Python 3.14.3, numpy 2.5.3), no repeats and no
+  error bars on any timing. CPU seconds per MB should be read as a ratio between
+  variants measured together, not as a portable absolute.
+- Count-based models only. These numbers bound what **counting** extracts. A
+  model class with parameter sharing would have a different cost profile and
+  could change which side of the frontier adaptivity falls on.
+- The cost of the free seen-check is over-stated. The implementation computes
+  the count, the distinct-successor count and the sparse entropy in the same
+  call, so 0.071 s/MB is an upper bound and the truly free version was not
+  measured separately. The same applies to the three cheap signals sharing
+  0.077 s/MB.
+- The sparse-entropy signal is a cached per-context table built once, so its
+  cost is memory (up to 9.54 MB) rather than CPU. A deployment that cannot hold
+  the table would pay more per call than measured here.
+- The budget rule produced no operating points, because always-escalate is worse
+  than the base model, so only the validation-minimum rule is reported for the
+  gates. The two rules were kept distinct as required, but only one was usable.
+- Linear pooling with EM-fitted weights is the only mixing rule tested.
+  Logarithmic (geometric) mixing, which is what strong context-mixing
+  compressors actually use, was not tried and would very likely do better. The
+  gap between the N2..N6 reference here (2.2746) and what a real context-mixing
+  compressor achieves on enwik8 is therefore not a measure of anything.
+- Escalation and every gate signal read only context ids and the base model's
+  own output; none reads the target. The oracle gate from Step 2 was not
+  repeated here.
+- Model sizes are in-memory count-table sizes, not serialised sizes.
+
+### Conclusion and recommendation
+
+The decision gate asked whether adaptive predictive model complexity moves the
+quality versus compute frontier. On this evidence the answer is **no, and this
+is a negative result worth recording**.
+
+Three findings, in order of confidence.
+
+1. **Gating beats always-expensive, and both lose to the base model or to
+   mixing.** Escalating to a higher order is a bad trade on this corpus because
+   the higher-order models are individually *worse* (N=5 alone 2.6139, N=6 alone
+   2.8582, against N=4's 2.5282). The gate correctly recovers most of what
+   always-escalating throws away, and the single best gate does beat N=4 by
+   0.0290 bits/byte, but it pays 2.8x the CPU to do it.
+2. **Cheap gate signals dominate expensive ones.** The whole entropy-gate
+   apparatus from Step 2 is not worth its cost inside one representation. The
+   count of the base context is 31x better per unit of CPU than the full
+   256-value entropy, and the full entropy costs 18.7x a prediction. If a gate
+   is kept anywhere in this project, it should read the model's support, not the
+   entropy of its output.
+3. **Mixing dominates selection, and plain mixing dominates adaptive mixing.**
+   The best adaptive variant is 2.3411 bits/byte at 0.416 s/MB; static N2..N6
+   mixing is 2.2746 at 0.345 s/MB - better on both axes simultaneously. The
+   frontier is not moved by adaptivity; it is moved by consulting more models
+   and averaging them, which is ordinary context mixing and has been known for
+   decades.
+
+The "predict which predictor to trust" idea is not refuted, but it is
+outperformed by "trust all of them in fixed proportion" in the regime tested.
+Context-dependent weights did beat global weights by 0.0172 bits/byte with no
+generalisation gap, so the mechanism works; it is the economics that fail, and
+they fail because a count-table lookup is too cheap for a decision to be worth
+making about it.
+
+Recommendation: **freeze the low-level branch and move to Step 3.** Two further
+byte-level experiments would only re-measure known compression results; the
+project's question is the runtime abstraction, and Steps 1, 2 and 2b have now
+supplied what that design needs - a clear statement of which signals are cheap,
+which are not, what a predictor must expose, and the empirical fact that the
+default composition operator should be mixing rather than escalation. Carry the
+"What this implies for the predictor interface" list into Step 4. Revisit
+adaptive complexity only where the expensive predictor is genuinely expensive
+relative to the gate, which is a neural or retrieval predictor, not an order-6
+count table.

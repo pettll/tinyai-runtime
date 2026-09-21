@@ -78,6 +78,7 @@ class ConditionalCounts:
         self._context_totals: Any = None
         self._context_best: Any = None
         self._unigram_array: Any = None
+        self._context_entropies: Any = None
 
     @property
     def is_fitted(self) -> bool:
@@ -227,6 +228,70 @@ class ConditionalCounts:
         dense = (counts + alpha) / (totals + alpha * self.alphabet_size)[:, None]
         dense[~seen] = fallback
         return dense
+
+    def context_signals(self, context_ids: Any) -> dict[str, Any]:
+        """Cheap per-context gate signals, vectorised. Requires numpy.
+
+        None of these needs the dense 256-value distribution, which in step 2
+        cost about as much CPU as the prediction itself. All four are read from
+        the sparse count table:
+
+        ``seen``            was this context observed in training at all
+        ``total``           number of training observations of this context
+        ``distinct``        number of distinct successors observed
+        ``sparse_entropy``  entropy in bits of the unsmoothed empirical
+                            distribution over the observed successors only,
+                            ignoring the smoothing mass spread over the unseen
+                            part of the alphabet
+
+        ``sparse_entropy`` is precomputed once per stored context on first use
+        (an extra 8 bytes per context of model state, reported separately), so
+        at prediction time all four are array lookups.
+        """
+        np = self._require_numpy()
+        self._require_fitted()
+        contexts = np.asarray(context_ids, dtype=np.int64)
+        if contexts.ndim != 1:
+            raise ValueError("context_ids must be one-dimensional")
+        position = np.minimum(
+            np.searchsorted(self._context_ids, contexts), self._context_ids.size - 1
+        )
+        seen = self._context_ids[position] == contexts
+        total = np.where(seen, self._context_totals[position], 0).astype(np.int64)
+        bases = contexts * self.alphabet_size
+        starts = np.searchsorted(self._keys, bases)
+        stops = np.searchsorted(self._keys, bases + self.alphabet_size)
+        distinct = (stops - starts).astype(np.int64)
+        entropies = self._sparse_entropies()
+        sparse_entropy = np.where(seen, entropies[position], 0.0)
+        return {
+            "seen": seen,
+            "total": total,
+            "distinct": distinct,
+            "sparse_entropy": sparse_entropy,
+        }
+
+    def sparse_entropy_table_bytes(self) -> int:
+        """Bytes of the cached per-context sparse-entropy table, 0 if unused."""
+        if self._context_entropies is None:
+            return 0
+        return int(self._context_entropies.nbytes)
+
+    def _sparse_entropies(self) -> Any:
+        if self._context_entropies is not None:
+            return self._context_entropies
+        np = _numpy()
+        key_contexts = self._keys // self.alphabet_size
+        starts = np.flatnonzero(
+            np.concatenate(([True], key_contexts[1:] != key_contexts[:-1]))
+        )
+        totals = np.add.reduceat(self._key_counts, starts).astype(np.float64)
+        group_sizes = np.diff(np.append(starts, self._keys.size))
+        group_of_key = np.repeat(np.arange(starts.size), group_sizes)
+        share = self._key_counts / totals[group_of_key]
+        terms = -share * np.log2(share)
+        self._context_entropies = np.add.reduceat(terms, starts)
+        return self._context_entropies
 
     def _lookup_numpy(self, contexts: Any, values: Any) -> tuple[Any, Any, Any]:
         np = _numpy()
@@ -379,6 +444,7 @@ class ConditionalCounts:
             key_symbols, weights=counts, minlength=self.alphabet_size
         ).astype(np.int64)
         self._unigram = [int(value) for value in self._unigram_array]
+        self._context_entropies = None
 
     def _evaluate_numpy(
         self, context_ids: Sequence[int], symbols: Sequence[int], alpha: float

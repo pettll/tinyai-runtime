@@ -99,3 +99,66 @@ The reusable parts (the refined distribution, the gates, the oracle and the
 accounting) live in `tinyai.hierarchy` with tests in `tests/test_hierarchy.py`;
 only the driver is here. Conclusions are in `docs/research.md`, section
 "Step 2: adaptive predictive resolution".
+
+## model_resolution_benchmark.py
+
+The step 2b experiment: adaptive predictive **model** resolution. Step 2 showed
+that the gate works but that bits were the wrong escalation target, so this
+driver keeps the alphabet fixed at 256 and varies the model instead. It answers
+the decision gate "can a runtime choose predictive complexity dynamically within
+one representation, and does that move the quality versus compute frontier?", on
+the frozen step 1 split.
+
+```text
+cheap      P(byte_t | previous 4 bytes)      1 model lookup per byte
+expensive  P(byte_t | previous 5 or 6 bytes) 1 model lookup per byte, larger table
+```
+
+Both are one sequential step, so step 1 and step 2's steps-per-byte axis no
+longer separates them. The discriminating compute axes here are **model lookups
+per byte**, measured **CPU seconds per MB** with the gate-signal cost itemised
+separately from the prediction, model size and peak RSS.
+
+None of the predictors are new. Variable-order back-off and linear pooling of
+several orders are established techniques (PPM, context mixing, variable-order
+Markov models). They are used here as baselines and building blocks; what is
+under test is the runtime abstraction, not the algorithm.
+
+What it does:
+
+- reuses the step 1 setup exactly (enwik8 bytes 1,000,000 to 9,000,000,
+  contiguous 80/10/10 split) and reproduces the step 1 byte baselines for
+  N = 3, 4 and 5 before measuring anything else
+- fits byte models for N = 2 to 6, choosing each smoothing alpha on the
+  **validation** split only
+- aligns every variant to the same evaluated bytes (six bytes of lead context),
+  so all orders are scored on exactly the same positions
+- sweeps six gate signals for escalation from N = 4 to N = 5 and to N = 6, in
+  both threshold directions, over 21 validation quantiles: the free seen-check
+  on the higher-order context, the base context's total count, its number of
+  distinct successors, the entropy of its observed successors only, and (for
+  comparison) the full 256-value entropy and the top probability, which both
+  need the dense distribution that step 2 found expensive
+- reports each gate under two named and distinct rules: the **validation
+  minimum** and a **budget rule** (smallest validation escalation rate keeping
+  90 per cent of the gain that always-escalate buys over N = 4)
+- fits linear pools with one global weight vector by EM on validation
+  (N4/N5, N4/N6, N4/N5/N6, and N2..N6 as the ordinary context-mixing reference)
+- fits context-dependent weight tables by EM per bin on validation, binned by
+  cheap signals only, with a minimum bin population so a sparse bin falls back
+  to the global vector; validation and test are both reported so the
+  generalisation gap is visible
+- writes raw JSON to `results/` (gitignored) and prints a compact table
+
+Run it:
+
+```bash
+python experiments/model_resolution_benchmark.py
+python experiments/model_resolution_benchmark.py --slice-bytes 400000 --out /tmp/quick
+```
+
+The reusable parts (the linear pool, the EM weight fitting, the binned weight
+table, the lookup accounting and the cheap context signals) live in
+`tinyai.hierarchy` and `tinyai.ngram`, with tests in
+`tests/test_model_resolution.py`; only the driver is here. Conclusions are in
+`docs/research.md`, section "Step 2b: adaptive predictive model resolution".
