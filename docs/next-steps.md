@@ -67,12 +67,35 @@ Thresholds are chosen on validation only. Report bits per byte against sequentia
 
 Later, if Step 2 works: repeat the mechanism over more levels (semantic, token, character, byte, bit) rather than only byte to bit.
 
-## Step 2b: gated escalation across byte orders (candidate, decision needed)
+## Step 2b: adaptive predictive model resolution
 
-Suggested by the Step 2 result: keep the entropy gate, change what it escalates to (for example order 4 gated up to order 5 or 6, or gated context-mixing backoff). `tinyai.hierarchy` is representation-agnostic, so only the expensive branch changes. Also worth testing: whether the mixing rule (linear, single global weight) is the binding constraint, for example a weight that depends on the gate signal, or geometric mixing.
+Decided by the user after Step 2. Step 2 falsified a stronger form of the hypothesis: adaptive resolution is useful, but it does not imply moving from bytes to bits. The ablation (byte N=4 mixed with byte N=3, 2.4138 bits/byte at one step) beat every bit cascade. Before changing representation, try changing the predictor: can a runtime choose predictive complexity dynamically within one representation?
 
-- [ ] **PENDING** Decide with the user: Step 2b, or move to Step 3 (real decision benchmark). Step 2 also gives the first evidence for concepts.md section 4: uncertainty from a cheap predictor is a usable signal for spending more compute, at least within one representation.
-- [ ] **PENDING** Untested in Step 2 and flagged in its caveats: single-signal gate cost (entropy alone), bit-only CPU time, the ablation's own gated frontier, timings with error bars, a clean-prose corpus.
+Variants, all on the frozen Step 1 split, same discipline (train, then validation selects every threshold, weight and rule, then lock, then test once):
+
+| Variant | Purpose |
+| --- | --- |
+| N=4, N=5, N=6 alone | baselines (Step 1 numbers must reproduce) |
+| N=5 always, N=6 always | 'always expensive' comparators |
+| N4 to N5 gated, N4 to N6 gated | does the gate pay against always-expensive |
+| N4/N5, N4/N6, N4/N5/N6 mixtures with global weights | static mixtures |
+| Context-dependent mixture weights | adaptive mixture: predict which predictor to trust |
+| Best static mixture of N=2..6 | reference for ordinary context mixing |
+
+Design notes:
+
+- The 256-value entropy gate cost about as much CPU as the byte prediction itself in Step 2 (0.846 versus 0.446 s/MB). Within one representation a gate must beat 'always expensive' after paying for its own signal. Test cheap signals too: total count of the N=4 context, number of distinct successors, whether the N=5 or N=6 context was seen at all, entropy over the sparse successors only.
+- Every byte model is one sequential step, so steps per byte no longer separates them. Report lookups per byte, CPU time per MB, peak RSS, model size, percentage escalated, gain over N=4, and gain per extra CPU second.
+- Unseen higher-order contexts (8.7 per cent at N=5 in Step 1) are a free gate signal and need explicit back-off.
+- No neural models. The question is whether the abstraction works, not how strong a predictor can be.
+- Keep both selection rules distinct and named: 'validation minimum' versus a budget rule.
+
+- [ ] **PENDING** Generalise `tinyai.hierarchy` beyond byte-to-bit (any two or more distributions over the same alphabet), with tests.
+- [ ] **PENDING** Benchmark driver, raw JSON results, frontier and cost table in `docs/research.md` (section 'Step 2b').
+- [ ] **PENDING** Written conclusion: does adaptive model complexity move the quality versus compute frontier, and do context-dependent weights beat one global weight?
+- [ ] **PENDING** Then freeze the low-level branch and move to Step 3.
+
+Untested in Step 2 and flagged in its caveats (fold into 2b where cheap): single-signal gate cost, timings with error bars, a clean-prose corpus.
 
 ## Step 3: real decision benchmark
 
@@ -94,3 +117,4 @@ Suggested by the Step 2 result: keep the entropy gate, change what it escalates 
 - 2026-09-21: added `docs/concepts.md` and updated README and the roadmap with the conceptual framing.
 - 2026-09-21: user decided the next milestone is Step 2, adaptive predictive resolution (byte to bit refinement). The public decision benchmark moves to Step 3 and interface extraction to Step 4. Noted the chain-rule design constraint and that the claim 'bit position beats more history than N=16 alone' is unsupported (the sweep stops at N=16; supported: position improves N=16 by 0.287 bits/byte).
 - 2026-09-21: Step 2 completed (`tinyai.hierarchy`, `experiments/hierarchical_benchmark.py`, results in `docs/research.md`) and verified (59 tests pass; benchmark rerun reproduces every headline figure; validation argmin points checked in the raw JSON). Fixed a misleading table label in the driver (budget rule versus validation minimum) and documented both rules.
+- 2026-09-21: user decided Step 2b (adaptive predictive model resolution) is next, then Step 3.
