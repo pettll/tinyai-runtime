@@ -8,4 +8,4 @@ File names are `NN-short-kebab-title.md`, where `NN` is the series part number. 
 
 **NOTE:** the Step 1 and Step 2 sections of `docs/research.md` were written before this pattern existed. New notebook sections follow it. Do not rewrite old sections to conform. Articles restructure that material and must keep every number identical.
 
-No article has been drafted yet.
+Articles 01 to 03 exist as drafts (`status: draft`). See `docs/timeline.md` for the current status of each.
