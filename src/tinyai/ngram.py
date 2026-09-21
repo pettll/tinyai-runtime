@@ -168,6 +168,87 @@ class ConditionalCounts:
             return self._evaluate_numpy(context_ids, symbols, alpha)
         return self._evaluate_python(context_ids, symbols, alpha)
 
+    def probabilities(
+        self, context_ids: Any, symbols: Any, *, alpha: float | None = None
+    ) -> Any:
+        """Per-symbol conditional probabilities, vectorised. Requires numpy.
+
+        Same estimator as :meth:`evaluate`, but it returns the probability of
+        every observed symbol instead of aggregating them.
+        """
+        np = self._require_numpy()
+        self._require_fitted()
+        alpha = self._resolve_alpha(alpha)
+        contexts = np.asarray(context_ids, dtype=np.int64)
+        values = np.asarray(symbols, dtype=np.int64)
+        if contexts.shape != values.shape:
+            raise ValueError("context_ids and symbols must have the same shape")
+        if values.size == 0:
+            raise ValueError("cannot score an empty sequence")
+        if int(values.min()) < 0 or int(values.max()) >= self.alphabet_size:
+            raise ValueError("symbols must be in [0, alphabet_size)")
+        counts, totals, seen = self._lookup_numpy(contexts, values)
+        fallback = np.asarray(self._fallback_distribution(alpha), dtype=np.float64)
+        conditional = (counts + alpha) / (totals + alpha * self.alphabet_size)
+        return np.where(seen, conditional, fallback[values])
+
+    def distributions(self, context_ids: Any, *, alpha: float | None = None) -> Any:
+        """Dense ``(len(context_ids), alphabet_size)`` probability matrix.
+
+        Vectorised equivalent of calling :meth:`distribution` on each context.
+        Requires numpy. The caller controls peak memory by chunking the input.
+        """
+        np = self._require_numpy()
+        self._require_fitted()
+        alpha = self._resolve_alpha(alpha)
+        contexts = np.asarray(context_ids, dtype=np.int64)
+        if contexts.ndim != 1:
+            raise ValueError("context_ids must be one-dimensional")
+        if contexts.size == 0:
+            raise ValueError("cannot score an empty sequence")
+        rows = contexts.size
+        counts = np.zeros((rows, self.alphabet_size), dtype=np.float64)
+        bases = contexts * self.alphabet_size
+        starts = np.searchsorted(self._keys, bases)
+        stops = np.searchsorted(self._keys, bases + self.alphabet_size)
+        lengths = stops - starts
+        total_entries = int(lengths.sum())
+        if total_entries:
+            row_of_entry = np.repeat(np.arange(rows), lengths)
+            offsets = np.arange(total_entries) - np.repeat(
+                np.cumsum(lengths) - lengths, lengths
+            )
+            entries = starts[row_of_entry] + offsets
+            symbols = self._keys[entries] - bases[row_of_entry]
+            counts[row_of_entry, symbols] = self._key_counts[entries]
+        totals = counts.sum(axis=1)
+        seen = totals > 0
+        fallback = np.asarray(self._fallback_distribution(alpha), dtype=np.float64)
+        dense = (counts + alpha) / (totals + alpha * self.alphabet_size)[:, None]
+        dense[~seen] = fallback
+        return dense
+
+    def _lookup_numpy(self, contexts: Any, values: Any) -> tuple[Any, Any, Any]:
+        np = _numpy()
+        keys = contexts * self.alphabet_size + values
+        key_position = np.minimum(np.searchsorted(self._keys, keys), self._keys.size - 1)
+        key_hit = self._keys[key_position] == keys
+        counts = np.where(key_hit, self._key_counts[key_position], 0)
+        context_position = np.minimum(
+            np.searchsorted(self._context_ids, contexts), self._context_ids.size - 1
+        )
+        seen = self._context_ids[context_position] == contexts
+        totals = np.where(seen, self._context_totals[context_position], 0)
+        return counts, totals, seen
+
+    def _require_numpy(self) -> Any:
+        np = _numpy()
+        if np is None:
+            raise ValueError("this method requires numpy, which is not importable")
+        if not self.use_numpy:
+            raise ValueError("this method requires the numpy backend (use_numpy=True)")
+        return np
+
     # -- pure-Python backend ------------------------------------------------
 
     def _fit_python(self, context_ids: Sequence[int], symbols: Sequence[int]) -> None:
@@ -218,6 +299,52 @@ class ConditionalCounts:
 
     # -- numpy backend ------------------------------------------------------
 
+    @classmethod
+    def from_sparse_counts(
+        cls,
+        *,
+        alphabet_size: int,
+        keys: Any,
+        counts: Any,
+        alpha: float = 1.0,
+        fallback: str = "uniform",
+        training_symbols: int | None = None,
+    ) -> "ConditionalCounts":
+        """Build a fitted numpy-backed model from precomputed counts.
+
+        ``keys`` holds ``context_id * alphabet_size + symbol`` values, strictly
+        increasing, and ``counts`` the matching observation counts. This exists
+        so a driver can accumulate counts in fixed-size chunks (for example with
+        ``numpy.bincount``) instead of materialising one context id per symbol,
+        which dominates peak RSS on long sequences. The result is identical to
+        :meth:`fit` on a sequence with the same counts.
+        """
+        np = _numpy()
+        if np is None:
+            raise ValueError("from_sparse_counts requires numpy, which is not importable")
+        model = cls(
+            alphabet_size=alphabet_size, alpha=alpha, fallback=fallback, use_numpy=True
+        )
+        unique_keys = np.asarray(keys, dtype=np.int64)
+        key_counts = np.asarray(counts, dtype=np.int64)
+        if unique_keys.shape != key_counts.shape or unique_keys.ndim != 1:
+            raise ValueError("keys and counts must be 1-D arrays of the same length")
+        if unique_keys.size == 0:
+            raise ValueError("cannot build a model from an empty count table")
+        if int(key_counts.min()) <= 0:
+            raise ValueError("counts must all be > 0")
+        if unique_keys.size > 1 and not bool((np.diff(unique_keys) > 0).all()):
+            raise ValueError("keys must be strictly increasing")
+        if int(unique_keys.min()) < 0:
+            raise ValueError("keys must be non-negative")
+        model._set_numpy_state(unique_keys, key_counts)
+        model._fitted = True
+        total = int(key_counts.sum())
+        if training_symbols is not None and training_symbols != total:
+            raise ValueError("training_symbols does not match the sum of counts")
+        model._training_symbols = total
+        return model
+
     def _fit_numpy(self, context_ids: Sequence[int], symbols: Sequence[int]) -> None:
         np = _numpy()
         contexts = np.asarray(context_ids, dtype=np.int64)
@@ -226,6 +353,10 @@ class ConditionalCounts:
             raise ValueError("symbols must be in [0, alphabet_size)")
         keys = contexts * self.alphabet_size + values
         unique_keys, counts = np.unique(keys, return_counts=True)
+        self._set_numpy_state(unique_keys, counts.astype(np.int64))
+
+    def _set_numpy_state(self, unique_keys: Any, counts: Any) -> None:
+        np = _numpy()
         key_contexts = unique_keys // self.alphabet_size
         key_symbols = unique_keys - key_contexts * self.alphabet_size
         starts = np.flatnonzero(
@@ -244,7 +375,9 @@ class ConditionalCounts:
         self._context_ids = key_contexts[starts]
         self._context_totals = np.add.reduceat(counts, starts).astype(np.int64)
         self._context_best = best
-        self._unigram_array = np.bincount(values, minlength=self.alphabet_size).astype(np.int64)
+        self._unigram_array = np.bincount(
+            key_symbols, weights=counts, minlength=self.alphabet_size
+        ).astype(np.int64)
         self._unigram = [int(value) for value in self._unigram_array]
 
     def _evaluate_numpy(

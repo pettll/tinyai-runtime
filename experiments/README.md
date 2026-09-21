@@ -50,3 +50,52 @@ A positive result does not establish that bit-level neural models are useful. A
 negative result is also valuable because it establishes the amount of
 exploitable structure at this representation. The conclusions are recorded in
 `docs/research.md`.
+
+## hierarchical_benchmark.py
+
+The step 2 experiment: adaptive predictive resolution. It answers the decision
+gate "can a predictor use a cheap byte-level prediction first and invoke
+bit-level prediction only when byte-level uncertainty warrants the extra
+computation?", on the frozen step 1 split.
+
+```text
+cheap     P(byte_t | previous 4 bytes)                 1 sequential step per byte
+expensive P(bit_t | previous 16 bits, position in byte) 8 sequential steps per byte
+refined   per bit, a linear interpolation of the two    1 + 8 steps per byte
+```
+
+What it does:
+
+- reuses the step 1 setup exactly (enwik8 bytes 1,000,000 to 9,000,000,
+  contiguous 80/10/10 split) and reproduces the two step 1 baselines before
+  measuring anything else
+- fits both models, then chooses the smoothing alpha, the mixing weight and
+  every gate threshold on the **validation** split only; all reported numbers
+  are on test
+- sweeps 15 thresholds for the entropy gate and 15 for the top-probability
+  gate, plus seven prices for a benefit gate whose per-bin gains are estimated
+  on validation, so the result is a frontier and not a single point
+- adds an oracle gate (per byte, whichever branch is cheaper) reported both
+  naively and with the cost of signalling the choice, and an ablation that
+  swaps the bit model for a byte order-3 model under the same mixing rule
+- reports bits per byte and per bit, refined fraction, mean sequential steps
+  per byte, CPU seconds per MB for the vectorised path, single-call warm and
+  cold latency, model size, stored contexts and peak RSS
+- writes raw JSON to `results/` (gitignored) and prints compact frontier tables
+
+Run it:
+
+```bash
+python experiments/hierarchical_benchmark.py
+python experiments/hierarchical_benchmark.py --slice-bytes 400000 --out /tmp/quick
+```
+
+Memory: the bit model is counted in 500,000-byte chunks with int32 context ids
+into a dense bincount accumulator and the held-out pass is chunked, so nothing
+proportional to the 51,200,000-bit training stream is materialised in int64.
+Measured peak RSS is 0.937 GB against 2.33 GB for `ngram_benchmark.py`.
+
+The reusable parts (the refined distribution, the gates, the oracle and the
+accounting) live in `tinyai.hierarchy` with tests in `tests/test_hierarchy.py`;
+only the driver is here. Conclusions are in `docs/research.md`, section
+"Step 2: adaptive predictive resolution".
