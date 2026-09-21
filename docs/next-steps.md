@@ -31,13 +31,19 @@ Status markers: **DONE**, **IN PROGRESS**, **PENDING**, **BLOCKED**.
 Decision gate: how much exploitable structure does bit-level context give compared with bytes, and at what cost in sequential steps?
 
 - [x] **DONE** Corpus: enwik8 fetched by `scripts/fetch_corpus.py`, size and SHA-256 verified, licence recorded in `docs/datasets.md`, never committed (`data/` is gitignored). The benchmark itself uses a 5 to 10 MB slice; the slice offsets belong in the frozen split.
-- [ ] **PENDING** Frozen train/test split with fixed seeds.
-- [ ] **PENDING** Resource metrics in `metrics.py`: peak RSS, model size, cold and warm latency, hardware and runtime versions.
-- [ ] **PENDING** Reusable N-gram predictor working over any representation, with smoothing, held-out cross entropy and accuracy.
-- [ ] **PENDING** Baselines: random, frequency (N = 0), byte-level equivalent.
-- [ ] **PENDING** Sweep N = 0, 1, 2, 4, 8, 16 for bits, with the matching byte sweep.
-- [ ] **PENDING** Raw JSON results in `results/` (gitignored), summary in `docs/research.md`.
-- [ ] **PENDING** Written conclusion for the decision gate.
+- [x] **DONE** Frozen train/test split with fixed seeds.
+- [x] **DONE** Resource metrics in `metrics.py`: peak RSS, model size, cold and warm latency, hardware and runtime versions.
+- [x] **DONE** Reusable N-gram predictor working over any representation, with smoothing, held-out cross entropy and accuracy.
+- [x] **DONE** Baselines: random, frequency (N = 0), byte-level equivalent.
+- [x] **DONE** Sweep N = 0, 1, 2, 4, 8, 16 for bits, with the matching byte sweep.
+- [x] **DONE** Raw JSON results in `results/` (gitignored), summary in `docs/research.md`.
+- [x] **DONE** Written conclusion for the decision gate. Result: on held-out enwik8 (8 MB slice), count-based bit models give less structure than byte models per byte, per MB and per second (best byte model 2.5282 bits/byte at N = 4; best bit model 3.3397 bits/byte with bit position at N = 16; plain 16-bit context 3.6264), at 8 sequential steps per byte. Bit position within the byte is worth more than four bits of history. Recommendation: do not build a flat neural bit predictor; try uncertainty-gated byte-to-bit refinement. Verified: 31 tests pass, benchmark rerun reproduces every figure exactly. See `docs/research.md`.
+- [x] **DONE** Conceptual framing: `docs/concepts.md` (predictor, universal predictive substrate, AI type system, AI syscalls, AI runtime, AI OS), reflected in `README.md` and `docs/roadmap.md`.
+
+## Candidate next experiments (decision needed)
+
+- [ ] **PENDING** Decide the next experiment with the user: Step 2 below (real decision benchmark, moves towards a useful primitive) or the hierarchical byte-to-bit refinement experiment recommended by the Step 1 result (tests adaptive resolution in `docs/concepts.md`, section 4). The two are independent.
+- [ ] **PENDING** Optional Step 1 follow-ups: repeat timings with error bars, try a second corpus that is clean prose (enwik8 is XML markup), try interpolated or backed-off smoothing.
 
 ## Step 2: real decision benchmark
 
@@ -46,7 +52,8 @@ Decision gate: how much exploitable structure does bit-level context give compar
 
 ## Step 3: extract interfaces
 
-- [ ] **PENDING** Introduce `Predictor` and `Representation` protocols only once two predictors exist.
+- [ ] **PENDING** Introduce `Predictor` and `Representation` protocols only once two predictors exist (the N-gram predictor and `DecisionModel` now exist, so this is unblocked but not yet needed).
+- [ ] **PENDING** Define what `uncertainty` means in a `Prediction` result (entropy of the distribution versus one minus the top probability) before adding the type. See `docs/concepts.md`, section 1.
 - [ ] **PENDING** Choose between Phase 2 (tiny neural bit predictor) and Phase 3 (uncertainty-based refinement) based on Step 1 results.
 
 ## Work log
@@ -54,3 +61,5 @@ Decision gate: how much exploitable structure does bit-level context give compar
 - 2026-09-21: repository initialised, first commit pushed to a private GitHub repository.
 - 2026-09-21: Step 0 completed (code fixes and the corpus script; 16 tests pass, `python -m tinyai` warning-free, enwik8 SHA-256 matches). Fixed unreachable `HTTPError` branch in the fetch script.
 - NOTE: enwik8 SHA-256 was recorded on first download (trust on first use). PENDING: cross-check against an independently published value.
+- 2026-09-21: Step 1 completed (metrics, `ngram.py`, `experiments/ngram_benchmark.py`, results in `docs/research.md`), verified by rerunning the tests and the whole benchmark. `experiments/bit_prediction.py` removed.
+- 2026-09-21: added `docs/concepts.md` and updated README and the roadmap with the conceptual framing.
