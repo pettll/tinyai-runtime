@@ -148,6 +148,8 @@ It reports cross entropy (bits per bit and bits per byte), accuracy, latency, pe
 
 `experiments/hierarchical_benchmark.py` then tests adaptive resolution: a cheap byte model decides, from its own uncertainty, when to escalate to a second model. The gate works; escalating to a bit model did not pay on this corpus. See Step 2 in `docs/research.md`.
 
+`experiments/model_resolution_benchmark.py` (Step 2b) then varies model complexity within bytes: gating and adaptive mixing of orders N=4 to N=6 against a plain N=2..6 context-mixing reference. Negative result: plain context mixing (an established technique) beat every adaptive variant. See Step 2b in `docs/research.md`.
+
 ### 4. Tests
 
 The repository contains tests for:
@@ -344,11 +346,13 @@ tinyai-runtime/
 │   ├── test_representations.py
 │   ├── test_ngram.py
 │   ├── test_hierarchy.py
+│   ├── test_model_resolution.py
 │   └── test_metrics.py
 ├── experiments/
 │   ├── README.md
 │   ├── ngram_benchmark.py
-│   └── hierarchical_benchmark.py
+│   ├── hierarchical_benchmark.py
+│   └── model_resolution_benchmark.py
 ├── docs/
 │   ├── research.md
 │   ├── concepts.md
@@ -370,6 +374,7 @@ python -m tinyai
 python scripts/fetch_corpus.py
 python experiments/ngram_benchmark.py
 python experiments/hierarchical_benchmark.py
+python experiments/model_resolution_benchmark.py
 ```
 
 Python 3.10+ is the target.

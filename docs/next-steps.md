@@ -91,19 +91,21 @@ Design notes:
 - Novelty caveat: adaptive model selection and mixing are established (PPM, context mixing, variable-order Markov models). Step 2b uses them as a controlled experiment for the runtime abstraction, so name variants after the known technique and do not claim the algorithm as new. See README and `docs/concepts.md`.
 - Keep both selection rules distinct and named: 'validation minimum' versus a budget rule.
 
-- [ ] **PENDING** Generalise `tinyai.hierarchy` beyond byte-to-bit (any two or more distributions over the same alphabet), with tests.
-- [ ] **PENDING** Benchmark driver, raw JSON results, frontier and cost table in `docs/research.md` (section 'Step 2b').
-- [ ] **PENDING** Written conclusion: does adaptive model complexity move the quality versus compute frontier, and do context-dependent weights beat one global weight?
-- [ ] **PENDING** Write down what a `Predictor` interface must expose, based on what Step 2b actually used (distribution, cheap uncertainty signal, cost estimate, escalation). This feeds Step 4; no protocol is implemented yet.
+- [x] **DONE** Generalise `tinyai.hierarchy` beyond byte-to-bit (any two or more distributions over the same alphabet), with tests.
+- [x] **DONE** Benchmark driver, raw JSON results, frontier and cost table in `docs/research.md` (section 'Step 2b').
+- [x] **DONE** Written conclusion (negative result, recorded plainly). Test bits per byte: N=4 alone 2.5282; N=5 always 2.5809 and N=6 always 2.6899 (both worse than N=4); best gate (N=4 context count, N4 to N5) 2.4992 at 53.7% escalation for 2.8x the CPU; global-weight N4/N5/N6 mixture 2.3583; context-dependent weights 2.3411 (beats global by 0.0172 with no generalisation gap); static N=2..6 context mixing 2.2746 at 0.345 CPU s/MB, better than every adaptive variant on both axes. Cheap gate signals (context count, 0.077 s/MB) beat the full 256-value entropy (1.293 s/MB) by 31 times per CPU second. Verified: 81 tests pass, and an independent rerun reproduced all 4,127 numeric values identically apart from timings (7 to 12% run-to-run variation). Recommendation: freeze the low-level branch and move to Step 3.
+- [x] **DONE** Novelty caveat applied: variants named after the known technique (PPM-like context mixing, variable-order back-off); adaptive mixing is established.
+- [ ] **PENDING** Untested in Step 2b: geometric (logarithmic) mixing, a clean-prose corpus, a truly free seen-check cost, timings with error bars.
+- [x] **DONE** Write down what a `Predictor` interface must expose, based on what Step 2b actually used (distribution, cheap uncertainty signal, cost estimate, escalation). This feeds Step 4; no protocol is implemented yet.
 - [ ] **PENDING** Then freeze the low-level branch and move to Step 3.
 
 Untested in Step 2 and flagged in its caveats (fold into 2b where cheap): single-signal gate cost, timings with error bars, a clean-prose corpus.
 
 ## Documentation and publishing
 
-- [ ] **PENDING** Decide with the user when to draft articles 01 to 03 (all source material exists and is verified).
+- [ ] **IN PROGRESS** Draft articles 01 to 03 (user approved). Every number in each article is checked against `docs/research.md`, and the interpretation is reviewed before status moves beyond `DRAFT`.
 - [ ] **PENDING** Every new step appends a timeline row and, when verified, an article draft.
-- [ ] **PENDING** Decide the blog platform and front-matter conventions when the first article is ready to publish (the template uses generic YAML).
+- [x] **DONE** Blog platform: deliberately undecided. Articles are plain Markdown with generic YAML front matter so they work on any platform (user decision).
 
 ## Step 3: real decision benchmark
 
@@ -130,3 +132,5 @@ Test of the abstraction: one `predict()` contract should accommodate a PPM-style
 - 2026-09-21: user decided Step 2b (adaptive predictive model resolution) is next, then Step 3.
 - 2026-09-21: added the novelty caveat (established techniques, abstraction is the research question) to README and `docs/concepts.md` (name variants after the known technique, add an interface implications section).
 - 2026-09-21: added `docs/timeline.md` (from the git history) and `docs/articles/`.
+- 2026-09-21: user approved drafting articles 01 to 03 and decided the blog platform stays open (generic Markdown).
+- 2026-09-21: Step 2b completed (`4e5a723`), verified with an independent rerun. Recorded a correction to Step 2's CPU cost figures in `docs/timeline.md`.

@@ -15,6 +15,9 @@ Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of 
 | 2026-09-21 | 20:04 | 2 | Gated byte-to-bit refinement benchmark and results. Result: gate works, bit level was the wrong escalation target (byte N=4/N=3 mixture 2.4138 bits/byte at one step) | `08ff485`, `7c18956` | `03` (proposed) |
 | 2026-09-21 | 20:10 | 2b | Step 2b defined: adaptive predictive model resolution. Delegation rules tightened | `c11a339` | none |
 | 2026-09-21 | 20:13 | 2b | Novelty caveat added: adaptive mixing is established (PPM, context mixing, variable-order Markov models) | `d9d0aaa` | none |
+| 2026-09-21 | 20:17 | tooling | This timeline and `docs/articles/` | `c8f644e` | none |
+| 2026-09-21 | 20:21 | 2b | Adaptive model-resolution benchmark and results. Result (negative): gating beats always-escalating, but plain N=2..6 context mixing (2.2746 bits/byte) dominates every adaptive variant on both quality and CPU. Reproduced identically in three runs (non-timing values) | `4e5a723` | `04` (proposed) |
+| 2026-09-21 | 20:21 | 2 | CORRECTION to the Step 2 row of 20:04 (`7c18956`): Step 2's CPU s/MB figures for the byte model came from a dense 256-value path (0.446 s/MB). Step 2b measured a per-symbol path at 0.069 s/MB (6.4 times cheaper). Step 2's bits/byte results and conclusions are unchanged, and its finding that the gate signal costs more than the prediction is sharpened, but its byte-model CPU figure overstated the cost of a byte prediction | `4e5a723` | `03` (note in limitations) |
 
 ## Articles
 
@@ -25,7 +28,7 @@ Status is one of `PROPOSED`, `DRAFT`, `READY`, `PUBLISHED`. Publication date sta
 | 01 | `01-ai-as-substrate` | Treating AI as a computational substrate rather than a model | `docs/concepts.md` | PROPOSED | 2026-09-21 | |
 | 02 | `02-bits-versus-bytes` | Bits versus bytes: what counting extracts from text | `docs/research.md` (Step 1) | PROPOSED | 2026-09-21 | |
 | 03 | `03-gating-byte-to-bit` | When should a predictor spend more computation? Gating byte-to-bit refinement | `docs/research.md` (Step 2) | PROPOSED | 2026-09-21 | |
-| 04 | `04-adaptive-model-resolution` | Choosing predictive complexity at run time (Step 2b) | `docs/research.md` (Step 2b) | PROPOSED, experiment not yet complete | | |
+| 04 | `04-adaptive-model-resolution` | Choosing predictive complexity at run time (Step 2b) | `docs/research.md` (Step 2b) | PROPOSED | 2026-09-21 | |
 | 05 | `05-semantic-decisions` | Can the same abstraction make useful semantic decisions? (Step 3) | not yet written | PROPOSED, experiment not yet run | | |
 
 **NOTE:** none of the proposed articles has been drafted. The titles are working titles.
