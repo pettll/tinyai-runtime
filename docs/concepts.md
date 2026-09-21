@@ -162,7 +162,7 @@ Intent = refund, confidence = 0.54   → inspect more context
                                      → final decision
 ```
 
-NOTE (evidence so far): Step 1 (`docs/research.md`) found that count-based bit models lose to byte models per byte, per megabyte and per second on held-out enwik8 text, and that knowing the bit position within the byte is worth more than four bits of history. That result argues against a flat bit predictor. It does not test the hierarchical idea itself, which is Step 2 in `docs/next-steps.md`.
+NOTE (evidence so far): Step 1 (`docs/research.md`) found that count-based bit models lose to byte models per byte, per megabyte and per second on held-out enwik8 text, and that knowing the bit position within the byte is worth more than four bits of history. That result argues against a flat bit predictor. The hierarchical idea itself was then tested in Step 2. Result: an entropy gate on a cheap byte model is a usable signal for deciding when to spend more computation (gated refinement matched always refining at about 30 per cent of the sequential work, and beat it when tuned), but escalating to bit-level prediction was the wrong target on this corpus, because a cheaper byte-order mixture beat every bit cascade. So the evidence supports adaptive resolution within one representation and does not yet support the byte-to-bit ladder. One corpus, count-based models only; see `docs/research.md`.
 
 The goal is to avoid spending computation where it is unnecessary. This matters because CPU and memory are the primary constraints. The experiment that would test this is in `docs/research.md` (always-bit, always-byte, hierarchical byte to bit).
 

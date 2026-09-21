@@ -146,6 +146,8 @@ P(byte_t | previous N bytes)    N = 0 to 5
 
 It reports cross entropy (bits per bit and bits per byte), accuracy, latency, peak memory, model size, the fraction of unseen contexts and the number of sequential steps, and writes raw JSON to `results/`. Setup, results and caveats are in [docs/research.md](docs/research.md). This is a scientific baseline, not the proposed final architecture.
 
+`experiments/hierarchical_benchmark.py` then tests adaptive resolution: a cheap byte model decides, from its own uncertainty, when to escalate to a second model. The gate works; escalating to a bit model did not pay on this corpus. See Step 2 in `docs/research.md`.
+
 ### 4. Tests
 
 The repository contains tests for:
@@ -335,15 +337,18 @@ tinyai-runtime/
 │       ├── decision.py
 │       ├── representations.py
 │       ├── ngram.py
+│       ├── hierarchy.py
 │       └── metrics.py
 ├── tests/
 │   ├── test_decision.py
 │   ├── test_representations.py
 │   ├── test_ngram.py
+│   ├── test_hierarchy.py
 │   └── test_metrics.py
 ├── experiments/
 │   ├── README.md
-│   └── ngram_benchmark.py
+│   ├── ngram_benchmark.py
+│   └── hierarchical_benchmark.py
 ├── docs/
 │   ├── research.md
 │   ├── concepts.md
@@ -364,6 +369,7 @@ pytest
 python -m tinyai
 python scripts/fetch_corpus.py
 python experiments/ngram_benchmark.py
+python experiments/hierarchical_benchmark.py
 ```
 
 Python 3.10+ is the target.

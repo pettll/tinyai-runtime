@@ -52,7 +52,7 @@ The phases build the stack from the bottom (see `docs/concepts.md`). A layer is 
 | Representation (byte, bit; later character, token, semantic) | 0, 1 | byte and bit built |
 | Predictors (baselines, N-gram, tiny neural) | 0, 1, 2 | DecisionModel baseline and N-gram predictor built |
 | Universal predictive substrate (shared `P(T | S)` interface) | 1, 2, 3 | hypothesis under test |
-| Adaptive resolution (uncertainty-driven refinement) | 3 | not started |
+| Adaptive resolution (uncertainty-driven refinement) | 3 | tested byte to bit (Step 2): the gate works, the bit level was the wrong escalation target |
 | AI runtime (loading, memory budgets, selection, composition) | 4 | concept only |
 | AI syscalls (`predict`, `decide`, `score`, `verify`, `rank`...) | 4, 5 | concept only |
 | AI type system (`Prediction[T]`, `Distribution[T]`) | 4, 5 | concept only |

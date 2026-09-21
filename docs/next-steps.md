@@ -60,12 +60,19 @@ Variants to compare, all on the frozen Step 1 split:
 
 Thresholds are chosen on validation only. Report bits per byte against sequential steps per byte (1 + 8 x refined fraction), CPU time per MB, peak RSS and model size. The interesting result is a point that beats Step 1's frontier: better than byte N=4 at less work than always refining.
 
-- [ ] **PENDING** Hierarchical predictor and gates in `src/tinyai`, with tests (normalisation, determinism, gate boundaries, oracle never worse than either model).
-- [ ] **PENDING** Benchmark driver, raw JSON results, frontier table in `docs/research.md` (section 'Step 2').
-- [ ] **PENDING** Written conclusion: does adaptive resolution move the accuracy versus sequential-work frontier?
-- [ ] **PENDING** Tracked engineering metric: peak RSS was 2.33 GB in Step 1, almost all temporary int64 context arrays. Use chunked or streaming context computation in the new driver and report the new peak.
+- [x] **DONE** Hierarchical predictor and gates in `src/tinyai`, with tests (normalisation, determinism, gate boundaries, oracle never worse than either model).
+- [x] **DONE** Benchmark driver, raw JSON results, frontier table in `docs/research.md` (section 'Step 2').
+- [x] **DONE** Written conclusion: does adaptive resolution move the accuracy versus sequential-work frontier? Result (test, verified by rerunning the benchmark and the 59 tests): the gate works but the bit level is the wrong escalation target. Byte N=4 alone 2.5282 bits/byte; always refine with the bit model 2.4521 at 9 steps/byte; entropy-gated 2.4514 at 3.36 steps/byte (29.5 per cent refined) and 2.4334 at 5.60 steps/byte at the validation minimum, so gating beats always refining; entropy beats top probability as gate signal at every matched refine rate; practical gates keep 58.8 per cent of the oracle gain (the oracle with flag signalling cost is 3.2502, worse than byte alone). Ablation: mixing byte N=4 with byte N=3 under the same rule gives 2.4138 at 1 step/byte, beating every bit cascade. Peak RSS down from 2.33 GB to 0.92 GB. Recommendation: keep the gate, escalate to a higher-order byte model instead.
+- [x] **DONE** Tracked engineering metric: peak RSS was 2.33 GB in Step 1, almost all temporary int64 context arrays. Use chunked or streaming context computation in the new driver and report the new peak.
 
 Later, if Step 2 works: repeat the mechanism over more levels (semantic, token, character, byte, bit) rather than only byte to bit.
+
+## Step 2b: gated escalation across byte orders (candidate, decision needed)
+
+Suggested by the Step 2 result: keep the entropy gate, change what it escalates to (for example order 4 gated up to order 5 or 6, or gated context-mixing backoff). `tinyai.hierarchy` is representation-agnostic, so only the expensive branch changes. Also worth testing: whether the mixing rule (linear, single global weight) is the binding constraint, for example a weight that depends on the gate signal, or geometric mixing.
+
+- [ ] **PENDING** Decide with the user: Step 2b, or move to Step 3 (real decision benchmark). Step 2 also gives the first evidence for concepts.md section 4: uncertainty from a cheap predictor is a usable signal for spending more compute, at least within one representation.
+- [ ] **PENDING** Untested in Step 2 and flagged in its caveats: single-signal gate cost (entropy alone), bit-only CPU time, the ablation's own gated frontier, timings with error bars, a clean-prose corpus.
 
 ## Step 3: real decision benchmark
 
@@ -86,3 +93,4 @@ Later, if Step 2 works: repeat the mechanism over more levels (semantic, token, 
 - 2026-09-21: Step 1 completed (metrics, `ngram.py`, `experiments/ngram_benchmark.py`, results in `docs/research.md`), verified by rerunning the tests and the whole benchmark. `experiments/bit_prediction.py` removed.
 - 2026-09-21: added `docs/concepts.md` and updated README and the roadmap with the conceptual framing.
 - 2026-09-21: user decided the next milestone is Step 2, adaptive predictive resolution (byte to bit refinement). The public decision benchmark moves to Step 3 and interface extraction to Step 4. Noted the chain-rule design constraint and that the claim 'bit position beats more history than N=16 alone' is unsupported (the sweep stops at N=16; supported: position improves N=16 by 0.287 bits/byte).
+- 2026-09-21: Step 2 completed (`tinyai.hierarchy`, `experiments/hierarchical_benchmark.py`, results in `docs/research.md`) and verified (59 tests pass; benchmark rerun reproduces every headline figure; validation argmin points checked in the raw JSON). Fixed a misleading table label in the driver (budget rule versus validation minimum) and documented both rules.

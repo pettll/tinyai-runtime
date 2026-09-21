@@ -248,3 +248,272 @@ predictor would have to beat 2.5282 bits/byte while paying eight sequential
 steps per byte; that is a demanding target and it should not be attempted before
 a byte-level neural or context-mixing baseline exists to compare against on the
 same split.
+
+## Step 2: adaptive predictive resolution (byte to bit refinement)
+
+### Question
+
+Can a predictor run a cheap byte-level prediction first and invoke a bit-level
+prediction only when the byte-level uncertainty warrants the extra sequential
+work? Decision gate: does adaptive resolution move the bits-per-byte versus
+sequential-work frontier?
+
+### Setup
+
+- **Dataset, slice and split:** identical to Step 1. `data/enwik8`, SHA-256
+  `2b49720ec4d78c3c9fabaee6e4179a5e997302b3a70029f30f2d582218c024a8`, bytes
+  1,000,000 to 9,000,000, contiguous train 1,000,000 to 7,400,000, validation
+  7,400,000 to 8,200,000, test 8,200,000 to 9,000,000.
+- **Cheap model:** byte order-4 count model, alpha 0.01, unigram fallback.
+  17.84 MB of state, 293,070 stored contexts, **1** sequential step per byte.
+- **Expensive model:** bit count model with a 16-bit context plus the position
+  of the bit inside its byte, alpha 0.5, unigram fallback. 4.35 MB of state,
+  94,163 stored contexts, **8** sequential steps per byte.
+- **Alignment:** every evaluated byte must have both a full 4-byte and a full
+  16-bit context, so evaluation starts at byte 4 of each split: 799,996 bytes
+  on validation and 799,996 on test.
+- **Chosen on validation only:** smoothing alpha (grid 0.001 to 1.0), the
+  mixing weight w (grid 0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 1.0), every gate
+  threshold (quantiles of the validation gate signal), the benefit-gate bins
+  and their estimated gains. All reported figures are on **test**.
+- **Seed:** 20250921 (used only to sample positions for the single-call latency
+  measurement; the models and the evaluation are deterministic).
+- **Hardware and runtime:** Apple M3, 8 cores, 16 GiB RAM, macOS 26.6 arm64,
+  Python 3.14.3, numpy 2.5.3, tinyai 0.1.0, commit `8879658` (plus the
+  uncommitted step 2 sources listed below).
+- **Raw results:** `results/hierarchical_benchmark-20260921T185858Z.json`
+  (gitignored), produced by `experiments/hierarchical_benchmark.py`. Single run,
+  single machine.
+
+**Step 1 reproduced exactly** in this driver before anything else was measured:
+byte N=4 gives 2.5282 bits/byte and bit+pos N=16 gives 3.3397 bits/byte on the
+Step 1 evaluation sets, matching the Step 1 table to four decimal places.
+
+### The refined distribution, and why it is a valid distribution
+
+A byte distribution `P(byte | ctx)` already induces exact bit conditionals. With
+bits written most significant first, the bytes sharing a prefix form a
+contiguous block, so
+
+```text
+P(bit_i = b | b_0 .. b_(i-1), ctx) = mass(prefix + b) / mass(prefix)
+```
+
+and multiplying the eight conditionals back together returns exactly
+`P(byte | ctx)`. Re-expressing the byte model at bit resolution therefore adds
+nothing at all, which is why the cascade must combine two **different** models.
+Here the bit model conditions on 16 previous bits and on the position inside the
+byte, neither of which the order-4 byte model sees in that form.
+
+The refined predictor interpolates the two conditionals per bit:
+
+```text
+Q(bit_i = 1 | prefix, ctx) = (1 - w) * P_byte(bit_i = 1 | prefix, ctx)
+                             + w * P_bit(bit_i = 1 | 16 previous bits, i)
+
+Q(byte | ctx) = product over i of Q(bit_i | prefix, ctx)
+```
+
+Each factor is a convex combination of two Bernoulli probabilities, so it lies
+in [0, 1] and its two outcomes sum to 1. A product of eight such factors over
+the complete binary tree of depth 8 puts non-negative mass on each of the 256
+leaves summing to 1, so `Q` is a proper byte distribution for every w in [0, 1].
+`w = 0` recovers the byte model exactly and `w = 1` is replacement by the bit
+model. `tinyai.hierarchy.refined_byte_distribution` builds the whole 256-value
+vector and `tests/test_hierarchy.py` checks normalisation by enumeration, both
+endpoints, and that the vectorised path (which only walks the true byte's
+branch, all that cross entropy needs) agrees with it.
+
+**The gate never sees the target.** Every gate signal is a function of the byte
+model's distribution alone, computed before the true byte is revealed. The one
+exception is the oracle, which is labelled as such and is not deployable.
+
+Two operating-point rules are used for the gates, both fitted on validation.
+'Best on validation' is the threshold with the lowest validation bits per byte.
+The driver's printed 'budget rule' row is the smallest refine rate that keeps 90
+per cent of the validation gain (this is the 22.3 per cent entropy row, which
+retains 85 per cent of the gain on test). Both are reported; neither looks at
+the test split.
+
+Validation selected **w = 0.1** for the bit cascade (validation bits/byte:
+2.4506 at w = 0, 2.3953 at 0.05, **2.3861 at 0.1**, 2.4030 at 0.2, 2.5851 at
+0.5, 3.2986 at 1.0).
+
+### Frontier (test split, 799,996 bytes)
+
+`steps/B` is the mean sequential prediction steps per byte: 1 for a byte-only
+byte and 1 + 8 for a refined one. `CPU s/MB` composes measured components of
+the vectorised chunked path (byte path 0.446 s/MB, gate signals 0.846 s/MB,
+refinement 1.618 s/MB) as `byte + gate (gated variants only) + refined fraction
+x refine`; it counts deriving the bit conditionals from the byte distribution
+and computing the gate signal, and it is CPU time, not wall-clock.
+
+| variant | bits/byte | bits/bit | refined | steps/B | CPU s/MB | model size |
+|---|---|---|---|---|---|---|
+| 1. byte N=4 alone | **2.5282** | 0.3160 | 0.000 | 1.000 | 0.45 | 17.84 MB |
+| 2. bit+pos N=16 alone | **3.3397** | 0.4175 | 1.000 | 8.000 | not isolated | 4.35 MB |
+| 3. always refine (w = 0.1) | **2.4521** | 0.3065 | 1.000 | 9.000 | 2.06 | 22.19 MB |
+| 4. entropy gate, q = 0.07 | 2.4901 | 0.3113 | 0.077 | 1.617 | 1.42 | 22.19 MB |
+| 4. entropy gate, q = 0.14 | 2.4751 | 0.3094 | 0.150 | 2.201 | 1.53 | 22.19 MB |
+| 4. entropy gate, q = 0.21 | 2.4638 | 0.3080 | 0.223 | 2.787 | 1.65 | 22.19 MB |
+| 4. entropy gate, q = 0.29 | 2.4514 | 0.3064 | 0.295 | 3.359 | 1.77 | 22.19 MB |
+| 4. entropy gate, q = 0.57 (best on validation) | **2.4334** | 0.3042 | 0.575 | 5.597 | 2.22 | 22.19 MB |
+| 5. confidence gate, q = 0.21 | 2.4817 | 0.3102 | 0.220 | 2.756 | 1.65 | 22.19 MB |
+| 5. confidence gate, q = 0.29 | 2.4665 | 0.3083 | 0.292 | 3.333 | 1.76 | 22.19 MB |
+| 5. confidence gate, q = 0.57 | 2.4407 | 0.3051 | 0.576 | 5.604 | 2.22 | 22.19 MB |
+| 5. confidence gate, q = 0.71 (best on validation) | 2.4369 | 0.3046 | 0.716 | 6.729 | 2.45 | 22.19 MB |
+| 6. benefit gate, price 0.05 bits/step | 2.4882 | 0.3110 | 0.090 | 1.722 | 1.44 | 22.19 MB |
+| 6. benefit gate, price 0.02 bits/step | 2.4628 | 0.3079 | 0.219 | 2.748 | 1.65 | 22.19 MB |
+| 6. benefit gate, price 0.01 bits/step | 2.4456 | 0.3057 | 0.342 | 3.736 | 1.84 | 22.19 MB |
+| 6. benefit gate, price 0.005 bits/step | 2.4376 | 0.3047 | 0.464 | 4.710 | 2.04 | 22.19 MB |
+| 6. benefit gate, price 0.0005 bits/step | 2.4335 | 0.3042 | 0.588 | 5.702 | 2.24 | 22.19 MB |
+| 7. oracle gate (not deployable) | **2.3671** | 0.2959 | 0.302 | 3.412 | 0.93 | 22.19 MB |
+| 7b. oracle + cost of signalling the flag | **3.2502** | 0.4063 | 0.302 | 3.412 | 0.93 | 22.19 MB |
+| 8. ablation: byte N=4 mixed with byte N=3 (w = 0.3) | **2.4138** | 0.3017 | n/a | 1.000 | 2.26 or more | 24.40 MB |
+
+Full 15-point sweeps for both gates and the seven benefit-gate prices are in the
+raw JSON; the rows above are a readable subset of the same curves.
+
+Peak RSS for the whole driver process was **0.937 GB** against Step 1's 2.33 GB,
+a 60 per cent reduction, obtained by counting the bit model in 500,000-byte
+chunks with int32 context ids into a dense bincount accumulator and by chunking
+the held-out pass at 16,384 bytes. Nothing proportional to the 51,200,000-bit
+training stream is materialised in int64 any more. `ru_maxrss` is a monotonic
+high-water mark for the process, so this is the peak of the whole run; the
+step-by-step readings in the JSON show it rising from 0.40 GB after both models
+are fitted to 0.94 GB during the held-out passes, where the remaining cost is
+the driver's own per-byte arrays (nine mixing weights x two splits x two model
+families), not the models. Model state is 22.19 MB for the cascade.
+
+Single-call path (pure-Python lookup, 300 warm calls, seed 20250921): byte-only
+37.8 us per byte warm (87.6 us cold), refined 72.5 us per byte warm (97.8 us
+cold). The refined path is about 1.9x the byte-only path per byte, not 9x,
+because the eight bit lookups are individually much cheaper than one 256-value
+byte lookup. In the vectorised path the ratio is worse (2.06 against 0.45
+s/MB), because there the byte distribution is nearly free per byte.
+
+### The questions, answered with numbers
+
+**(a) Does always-refine beat byte N=4 alone?** Yes, but barely: 2.4521 against
+2.5282 bits/byte, a gain of **0.0761 bits/byte (3.0 per cent relative)**, paid
+for with 9 sequential steps per byte instead of 1 and 2.06 against 0.45 CPU
+seconds per MB (4.6x).
+
+**(b) Does a gated point reach most of that gain at clearly less sequential
+work?** Yes, and it does better than that. The entropy gate reaches:
+
+- 50 per cent of the always-refine gain (2.4901 bits/byte) refining **7.7 per
+  cent** of bytes, at 1.62 steps/byte
+- 85 per cent of the gain (2.4638) refining **22.3 per cent** of bytes, at 2.79
+  steps/byte
+- **100 per cent** of the gain (2.4514, marginally better than always-refine)
+  refining **29.5 per cent** of bytes, at 3.36 steps/byte
+
+Beyond that the gated cascade **overtakes** always-refine: the best point chosen
+on validation, refining 57.5 per cent of bytes at 5.60 steps/byte, reaches
+2.4334 bits/byte, 0.0187 better than refining everything. Refining a confident
+byte actively hurts, so the gate is not only a cost saving, it is also an
+accuracy gain. The gating mechanism itself works.
+
+**(c) How far are the practical gates from the oracle?** The oracle reaches
+2.3671 (gain 0.1611 over byte-only) refining 30.2 per cent of bytes. The best
+practical gate reaches 2.4334 (gain 0.0948), so practical gates capture
+**58.8 per cent of the oracle's gain**. The oracle is not a real upper bound on
+anything deployable: telling a decoder which branch was taken costs the
+empirical entropy of the refine flag, **0.8831 bits/byte** at a 30.2 per cent
+refine rate, which takes the honest oracle figure to **3.2502 bits/byte**, worse
+than the byte model alone by 0.72. The oracle is a diagnostic, not a target.
+
+**(d) Entropy or top probability?** Entropy, consistently, at every matched
+amount of work: 2.4638 against 2.4817 at about 22 per cent refined, 2.4514
+against 2.4665 at about 29 per cent, 2.4358 against 2.4453 at about 50 per cent,
+and 2.4334 against 2.4369 at each gate's own validation-chosen best point. The
+margin is small (0.004 to 0.018 bits/byte) but it never inverts. The benefit
+gate, which bins the entropy signal and prices the extra steps on validation, is
+about level with the raw entropy gate (2.4628 at 21.9 per cent refined against
+2.4638 at 22.3 per cent) and gives a more interpretable knob: a price in bits
+per extra sequential step.
+
+**(e) Is the gain from the bit model's different information, or just from
+mixing two models?** **Mostly from mixing.** The ablation replaces the bit model
+with a second byte model (order 3) under exactly the same per-bit interpolation
+rule, with w chosen on validation the same way (w = 0.3). It reaches **2.4138
+bits/byte at 1 sequential step per byte** - better than always refining with the
+bit model (2.4521 at 9 steps) and better than the best gated bit cascade (2.4334
+at 5.60 steps). The entire byte-to-bit cascade is therefore dominated by a
+cheaper mixture that never leaves the byte representation.
+
+What this does and does not establish. It does establish that on this corpus,
+with these models, the bit level is not where the extra information is: the gain
+tracks the standalone quality of the second model (byte N=3 alone is 2.6849
+bits/byte from Step 1, bit+pos N=16 alone is 3.3397) rather than its
+representation. It does not establish that bit-level information is worthless in
+general: only one bit model was tested, only linear interpolation was tested,
+and the ablation mixture was not itself gated, so its own frontier is unmeasured.
+
+### Caveats
+
+- enwik8 is Wikipedia XML markup, not clean prose. Repeated tag vocabulary
+  inflates the predictability of both representations and favours byte models,
+  which can key on whole markup symbols.
+- One contiguous test slice of one corpus, a single run on a single machine, no
+  repeats and no error bars on any timing.
+- Count-based models only. A model class with parameter sharing could use a bit
+  context very differently from a lookup table; these numbers bound what
+  **counting** extracts.
+- Linear interpolation in probability space is the simplest defensible mixing
+  rule and the only one tested. Logarithmic (geometric) mixing, per-context
+  weights, or a weight that depends on the gate signal were not tried and could
+  change the picture, most likely in favour of both cascades.
+- A single global mixing weight is used for every byte. The cascade is not
+  allowed to adapt w to the context, which the oracle gap suggests would help.
+- Sequential steps per byte is a model of latency on a machine that cannot
+  parallelise dependent predictions. It is not wall-clock time. The measured CPU
+  times are given alongside it precisely because the two disagree: the refined
+  path is 9x the steps but 1.9x the single-call latency and 4.6x the vectorised
+  CPU time.
+- The gate cost (0.846 CPU s/MB) covers both signals computed together, because
+  they were timed together; a deployment needs only one and would pay less, but
+  that was not measured separately. It is still larger than the byte prediction
+  itself (0.446 s/MB), which is a real and slightly uncomfortable finding: a
+  256-value entropy is not free.
+- The ablation's CPU time is a lower bound (2.26 s/MB or more): the derivation
+  of the byte model's own bit conditionals is shared with the refinement path and
+  was timed in that bucket, not isolated.
+- The oracle reads the target and is reported twice, once naively and once with
+  the cost of signalling its choice. Only the second figure is comparable with
+  the deployable variants.
+
+### Conclusion and recommendation
+
+The decision gate asked whether adaptive resolution moves the bits-per-byte
+versus sequential-work frontier. The result is **split, and on balance
+negative for the byte-to-bit ladder**.
+
+The gating mechanism works. Uncertainty from the cheap model is a genuinely
+useful signal: at 29.5 per cent of bytes refined (3.36 steps/byte instead of 9)
+the entropy gate already matches always-refine, and past that it beats it,
+because refining a confident byte makes the prediction worse. Entropy is a
+better gate signal than the top probability at every matched refine rate, and
+pricing the extra steps on validation (the benefit gate) gives the same frontier
+with an interpretable knob.
+
+The byte-to-bit ladder does not. Always refining buys only 0.0761 bits/byte over
+byte N=4 (3.0 per cent), and mixing the same byte model with a **cheaper byte
+N=3 model** under the identical rule buys 0.1144 bits/byte at one sequential
+step per byte. The expensive level is beaten by a cheap one from the same
+representation. On this evidence bit-level refinement is not worth its eight
+sequential steps on enwik8 with count-based models, and the Step 1 conclusion
+stands rather than being overturned.
+
+Recommended next step: **keep the gate, change what it escalates to.** The
+experiment to run is a gated mixture over byte models of different orders (for
+example order 4 gated up to order 5 or 6, or a gated context-mixing backoff),
+measuring whether the gate pays for the larger table lookups and the memory they
+cost, on the same split and with the same frontier reporting. The machinery in
+`tinyai.hierarchy` is representation-agnostic and already supports it: the only
+change is which distribution the expensive branch produces. Revisit bit-level
+refinement only if a bit model appears that is competitive standalone; until
+then the cascade inherits the weaker model's weakness. Before either, consider
+whether the mixing rule itself (linear, single global weight) is the binding
+constraint, since it is the least justified choice in this design.
