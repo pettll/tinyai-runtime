@@ -56,10 +56,3 @@ class DecisionModel:
         probabilities = {k: v / total for k, v in exps.items()}
         choice = max(probabilities, key=probabilities.get)
         return DecisionResult(choice, probabilities)
-
-if __name__ == "__main__":
-    result = DecisionModel().predict(
-        "My card was charged twice.",
-        ["billing", "technical support", "sales"],
-    )
-    print(result)

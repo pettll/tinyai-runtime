@@ -1,3 +1,4 @@
+import pytest
 from tinyai import DecisionModel
 
 def test_probabilities_sum_to_one():
@@ -10,8 +11,32 @@ def test_choice_is_valid():
     assert 0.0 <= result.confidence <= 1.0
 
 def test_empty_text_rejected():
-    try:
+    with pytest.raises(ValueError):
         DecisionModel().predict("", ["a"])
-    except ValueError:
-        return
-    assert False
+
+def test_whitespace_only_text_rejected():
+    with pytest.raises(ValueError):
+        DecisionModel().predict("   ", ["a"])
+
+def test_empty_choices_rejected():
+    with pytest.raises(ValueError):
+        DecisionModel().predict("text", [])
+
+def test_duplicate_choices_rejected():
+    with pytest.raises(ValueError):
+        DecisionModel().predict("text", ["a", "b", "a"])
+
+def test_temperature_le_zero_rejected():
+    with pytest.raises(ValueError):
+        DecisionModel(temperature=0)
+    with pytest.raises(ValueError):
+        DecisionModel(temperature=-1.0)
+
+def test_prediction_is_deterministic():
+    model = DecisionModel()
+    text = "billing issue"
+    choices = ["billing", "sales", "technical"]
+    result1 = model.predict(text, choices)
+    result2 = model.predict(text, choices)
+    assert result1.choice == result2.choice
+    assert result1.probabilities == result2.probabilities

@@ -81,7 +81,7 @@ from tinyai import DecisionModel
 model = DecisionModel()
 
 result = model.predict(
-    "My card was charged twice.",
+    "I need help with billing",
     ["billing", "technical support", "sales"],
 )
 
@@ -101,7 +101,7 @@ probabilities = {
 }
 ```
 
-The included implementation is a deterministic reference baseline. It is intentionally simple and should not be mistaken for a production classifier.
+The included implementation is a deterministic reference baseline that performs lexical-overlap matching: it counts feature overlap between the input text and label text, with a small bonus for longer labels. This baseline works only when the input shares words or trigrams with the label text; it will fail on inputs such as "My card was charged twice." until a real benchmark model exists. It is intentionally simple and should not be mistaken for a production classifier.
 
 ### 2. Representation layer
 
@@ -310,18 +310,24 @@ tinyai-runtime/
 ├── src/
 │   └── tinyai/
 │       ├── __init__.py
+│       ├── __main__.py
 │       ├── decision.py
 │       ├── representations.py
 │       └── metrics.py
 ├── tests/
 │   ├── test_decision.py
-│   └── test_representations.py
+│   ├── test_representations.py
+│   └── test_metrics.py
 ├── experiments/
 │   ├── README.md
 │   └── bit_prediction.py
-└── docs/
-    ├── research.md
-    └── roadmap.md
+├── docs/
+│   ├── research.md
+│   ├── roadmap.md
+│   ├── datasets.md
+│   └── next-steps.md
+└── scripts/
+    └── fetch_corpus.py
 ```
 
 ## Run
@@ -331,7 +337,7 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
-python -m tinyai.decision
+python -m tinyai
 python experiments/bit_prediction.py
 ```
 
@@ -360,48 +366,7 @@ Avoid:
 
 ## Roadmap
 
-### Phase 0 — foundation
-- [x] runtime skeleton
-- [x] decision API
-- [x] byte/bit representations
-- [x] tests
-- [x] bit baseline
-
-### Phase 1 — benchmark
-- [ ] public text classification dataset
-- [ ] unigram/Markov baselines
-- [ ] character model
-- [ ] byte model
-- [ ] tiny neural baseline
-- [ ] RAM/latency benchmark
-
-### Phase 2 — bit research
-- [ ] longer-context Markov model
-- [ ] tiny neural bit predictor
-- [ ] entropy measurements
-- [ ] bit vs byte comparison
-- [ ] parallel multi-bit prediction
-
-### Phase 3 — hierarchy
-- [ ] coarse-to-fine representations
-- [ ] uncertainty-based refinement
-- [ ] adaptive representation selection
-
-### Phase 4 — runtime
-- [ ] serialization
-- [ ] streaming inference
-- [ ] memory budgets
-- [ ] deterministic mode
-- [ ] optional Rust/C++ backend
-
-### Phase 5 — application
-Choose one narrow real-world workload such as:
-
-- support routing
-- log classification
-- CI/CD change-risk classification
-- document routing
-- local intent detection
+See [docs/roadmap.md](docs/roadmap.md) for phase-by-phase progress and [docs/next-steps.md](docs/next-steps.md) for the current priorities.
 
 ## Research questions
 

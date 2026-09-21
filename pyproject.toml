@@ -8,9 +8,10 @@ version = "0.1.0"
 description = "CPU-first research runtime for small AI predictive primitives"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.26"]
+dependencies = []
 
 [project.optional-dependencies]
+experiments = ["numpy>=1.26"]
 dev = ["pytest>=8"]
 
 [tool.pytest.ini_options]
