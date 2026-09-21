@@ -2,6 +2,29 @@
 
 **A CPU-first research prototype for useful AI primitives that fit on ordinary local machines.**
 
+## Core concept
+
+> **TinyAI is exploring whether AI can be treated as a computational substrate rather than a model.**
+>
+> A model is one implementation of prediction. A predictor is the abstraction. An AI syscall is the interface. An AI type system defines what is being predicted. A universal predictive substrate provides the common computational layer. A runtime executes it locally. An AI OS could eventually build higher-level state, memory, tools, identity and policy on top of these primitives.
+>
+> The project starts at the bottom, with tiny CPU-only predictors and bit-level prediction, and works upward. The objective is to discover how far useful intelligence can be pushed towards the smallest possible computational primitive.
+
+This is a hypothesis under test, not a description of what exists. The conceptual stack, with the implementation status of each layer:
+
+```text
+AI OS                            not started, out of scope
+AI type system                   concept only
+AI syscalls (predict, decide...) concept only (DecisionModel.predict is the only prototype)
+AI runtime                       concept only
+Universal predictive substrate   hypothesis under test
+Predictors                       partly built (DecisionModel baseline, N-gram predictor)
+Representation (byte, bit)       built
+CPU / RAM
+```
+
+The MVP deliberately implements only the bottom layers. Each layer above is added only when measurements from the layers below justify it. Full explanation, vocabulary and open questions: [docs/concepts.md](docs/concepts.md).
+
 ## Vision
 
 The project investigates a simple question:
@@ -114,19 +137,14 @@ The representation layer is independent from the predictor so experiments can co
 
 ### 3. Bit experiment
 
-`experiments/bit_prediction.py` implements a first-order Markov predictor:
+`experiments/ngram_benchmark.py` compares count-based N-gram predictors over bits and over bytes on a held-out slice of enwik8:
 
 ```text
-P(bit_t | bit_(t-1))
+P(bit_t  | previous N bits)     N = 0, 1, 2, 4, 8, 16 (also with bit position in the byte)
+P(byte_t | previous N bytes)    N = 0 to 5
 ```
 
-It measures:
-
-- next-bit accuracy
-- cross entropy in bits
-- sequence length
-
-This is a scientific baseline, not the proposed final architecture.
+It reports cross entropy (bits per bit and bits per byte), accuracy, latency, peak memory, model size, the fraction of unseen contexts and the number of sequential steps, and writes raw JSON to `results/`. Setup, results and caveats are in [docs/research.md](docs/research.md). This is a scientific baseline, not the proposed final architecture.
 
 ### 4. Tests
 
@@ -136,6 +154,8 @@ The repository contains tests for:
 - decision validation
 - bit round trips
 - byte round trips
+- N-gram predictor behaviour (normalisation, determinism, unseen contexts)
+- resource metrics
 
 ## Architecture
 
@@ -298,6 +318,7 @@ The MVP will not attempt to build:
 - a frontier LLM
 - a huge training corpus
 - a token-compatible LLM replacement
+- an AI OS (a possible far-future layer, explicitly out of scope for the MVP)
 
 ## Repository
 
@@ -313,16 +334,19 @@ tinyai-runtime/
 │       ├── __main__.py
 │       ├── decision.py
 │       ├── representations.py
+│       ├── ngram.py
 │       └── metrics.py
 ├── tests/
 │   ├── test_decision.py
 │   ├── test_representations.py
+│   ├── test_ngram.py
 │   └── test_metrics.py
 ├── experiments/
 │   ├── README.md
-│   └── bit_prediction.py
+│   └── ngram_benchmark.py
 ├── docs/
 │   ├── research.md
+│   ├── concepts.md
 │   ├── roadmap.md
 │   ├── datasets.md
 │   └── next-steps.md
@@ -335,10 +359,11 @@ tinyai-runtime/
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev,experiments]"
 pytest
 python -m tinyai
-python experiments/bit_prediction.py
+python scripts/fetch_corpus.py
+python experiments/ngram_benchmark.py
 ```
 
 Python 3.10+ is the target.
