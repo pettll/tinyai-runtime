@@ -99,6 +99,12 @@ Design notes:
 
 Untested in Step 2 and flagged in its caveats (fold into 2b where cheap): single-signal gate cost, timings with error bars, a clean-prose corpus.
 
+## Documentation and publishing
+
+- [ ] **PENDING** Decide with the user when to draft articles 01 to 03 (all source material exists and is verified).
+- [ ] **PENDING** Every new step appends a timeline row and, when verified, an article draft.
+- [ ] **PENDING** Decide the blog platform and front-matter conventions when the first article is ready to publish (the template uses generic YAML).
+
 ## Step 3: real decision benchmark
 
 - [ ] **PENDING** Choose a public intent or classification dataset (check licence first).
@@ -123,3 +129,4 @@ Test of the abstraction: one `predict()` contract should accommodate a PPM-style
 - 2026-09-21: Step 2 completed (`tinyai.hierarchy`, `experiments/hierarchical_benchmark.py`, results in `docs/research.md`) and verified (59 tests pass; benchmark rerun reproduces every headline figure; validation argmin points checked in the raw JSON). Fixed a misleading table label in the driver (budget rule versus validation minimum) and documented both rules.
 - 2026-09-21: user decided Step 2b (adaptive predictive model resolution) is next, then Step 3.
 - 2026-09-21: added the novelty caveat (established techniques, abstraction is the research question) to README and `docs/concepts.md` (name variants after the known technique, add an interface implications section).
+- 2026-09-21: added `docs/timeline.md` (from the git history) and `docs/articles/`.

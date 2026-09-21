@@ -1,0 +1,31 @@
+# Timeline
+
+
+Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of when work was recorded, not of when each experiment ran. Corrections are new rows, never rewrites.
+
+## Events
+
+| Date | Time | Step | Event | Evidence (commit) | Article |
+| --- | --- | --- | --- | --- | --- |
+| 2026-09-21 | 19:25 | 0 | Phase 0 skeleton committed and published to a private repository | `f25f854` | none |
+| 2026-09-21 | 19:29 | 0 | Housekeeping: numpy moved to an optional extra, `python -m tinyai` fixed, validation tests added, README example corrected, enwik8 fetch script and dataset record added | `37b0ff8` | none |
+| 2026-09-21 | 19:43 | 1 | Held-out N-gram bit versus byte benchmark and resource metrics. Result: byte N=4 reached 2.5282 bits/byte, best bit model 3.3397 bits/byte at 8 sequential steps per byte | `9e333dc` | `02` (proposed) |
+| 2026-09-21 | 19:43 | concept | Core concepts and layered framing (`docs/concepts.md`) | `3b9a4e1` | `01` (proposed) |
+| 2026-09-21 | 19:50 | 2 | Step 2 defined: adaptive byte-to-bit refinement | `8879658` | none |
+| 2026-09-21 | 20:04 | 2 | Gated byte-to-bit refinement benchmark and results. Result: gate works, bit level was the wrong escalation target (byte N=4/N=3 mixture 2.4138 bits/byte at one step) | `08ff485`, `7c18956` | `03` (proposed) |
+| 2026-09-21 | 20:10 | 2b | Step 2b defined: adaptive predictive model resolution. Delegation rules tightened | `c11a339` | none |
+| 2026-09-21 | 20:13 | 2b | Novelty caveat added: adaptive mixing is established (PPM, context mixing, variable-order Markov models) | `d9d0aaa` | none |
+
+## Articles
+
+Status is one of `PROPOSED`, `DRAFT`, `READY`, `PUBLISHED`. Publication date stays empty until the article is published.
+
+| Part | Slug | Working title | Source | Status | Experiment date | Publication date |
+| --- | --- | --- | --- | --- | --- | --- |
+| 01 | `01-ai-as-substrate` | Treating AI as a computational substrate rather than a model | `docs/concepts.md` | PROPOSED | 2026-09-21 | |
+| 02 | `02-bits-versus-bytes` | Bits versus bytes: what counting extracts from text | `docs/research.md` (Step 1) | PROPOSED | 2026-09-21 | |
+| 03 | `03-gating-byte-to-bit` | When should a predictor spend more computation? Gating byte-to-bit refinement | `docs/research.md` (Step 2) | PROPOSED | 2026-09-21 | |
+| 04 | `04-adaptive-model-resolution` | Choosing predictive complexity at run time (Step 2b) | `docs/research.md` (Step 2b) | PROPOSED, experiment not yet complete | | |
+| 05 | `05-semantic-decisions` | Can the same abstraction make useful semantic decisions? (Step 3) | not yet written | PROPOSED, experiment not yet run | | |
+
+**NOTE:** none of the proposed articles has been drafted. The titles are working titles.
