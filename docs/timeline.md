@@ -18,6 +18,7 @@ Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of 
 | 2026-09-21 | 20:17 | tooling | This timeline and `docs/articles/` | `c8f644e` | none |
 | 2026-09-21 | 20:21 | 2b | Adaptive model-resolution benchmark and results. Result (negative): gating beats always-escalating, but plain N=2..6 context mixing (2.2746 bits/byte) dominates every adaptive variant on both quality and CPU. Reproduced identically in three runs (non-timing values) | `4e5a723` | `04` (proposed) |
 | 2026-09-21 | 20:21 | 2 | CORRECTION to the Step 2 row of 20:04 (`7c18956`): Step 2's CPU s/MB figures for the byte model came from a dense 256-value path (0.446 s/MB). Step 2b measured a per-symbol path at 0.069 s/MB (6.4 times cheaper). Step 2's bits/byte results and conclusions are unchanged, and its finding that the gate signal costs more than the prediction is sharpened, but its byte-model CPU figure overstated the cost of a byte prediction | `4e5a723` | `03` (note in limitations) |
+| 2026-09-21 | 20:28 | articles | Articles 01 to 03 drafted from the notebook; numbers mechanically checked; review corrected an overstated "30 per cent of the sequential work" claim (29.5 per cent of bytes, 3.36 of 9 steps) and provenance commits | `9e4b74d` | `01`, `02`, `03` (draft) |
 
 ## Articles
 
@@ -25,10 +26,10 @@ Status is one of `PROPOSED`, `DRAFT`, `READY`, `PUBLISHED`. Publication date sta
 
 | Part | Slug | Working title | Source | Status | Experiment date | Publication date |
 | --- | --- | --- | --- | --- | --- | --- |
-| 01 | `01-ai-as-substrate` | Treating AI as a computational substrate rather than a model | `docs/concepts.md` | PROPOSED | 2026-09-21 | |
-| 02 | `02-bits-versus-bytes` | Bits versus bytes: what counting extracts from text | `docs/research.md` (Step 1) | PROPOSED | 2026-09-21 | |
-| 03 | `03-gating-byte-to-bit` | When should a predictor spend more computation? Gating byte-to-bit refinement | `docs/research.md` (Step 2) | PROPOSED | 2026-09-21 | |
+| 01 | `01-ai-as-substrate` | Treating AI as a computational substrate rather than a model | `docs/concepts.md` | DRAFT | 2026-09-21 | |
+| 02 | `02-bits-versus-bytes` | Bits versus bytes: what counting extracts from text | `docs/research.md` (Step 1) | DRAFT | 2026-09-21 | |
+| 03 | `03-gating-byte-to-bit` | When should a predictor spend more computation? Gating byte-to-bit refinement | `docs/research.md` (Step 2) | DRAFT | 2026-09-21 | |
 | 04 | `04-adaptive-model-resolution` | Choosing predictive complexity at run time (Step 2b) | `docs/research.md` (Step 2b) | PROPOSED | 2026-09-21 | |
 | 05 | `05-semantic-decisions` | Can the same abstraction make useful semantic decisions? (Step 3) | not yet written | PROPOSED, experiment not yet run | | |
 
-**NOTE:** none of the proposed articles has been drafted. The titles are working titles.
+**NOTE:** articles 01 to 03 are drafts (numbers checked mechanically against the notebook, interpretation reviewed, not yet proofread for publication). Article 04 is proposed. The titles are working titles.

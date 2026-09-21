@@ -103,7 +103,7 @@ Untested in Step 2 and flagged in its caveats (fold into 2b where cheap): single
 
 ## Documentation and publishing
 
-- [ ] **IN PROGRESS** Draft articles 01 to 03 (user approved). Every number in each article is checked against `docs/research.md`, and the interpretation is reviewed before status moves beyond `DRAFT`.
+- [x] **DONE** Draft articles 01 to 03 (user approved), status DRAFT. Every number in each article was checked against `docs/research.md`, and the interpretation was reviewed before status moves beyond `DRAFT`.
 - [ ] **PENDING** Every new step appends a timeline row and, when verified, an article draft.
 - [x] **DONE** Blog platform: deliberately undecided. Articles are plain Markdown with generic YAML front matter so they work on any platform (user decision).
 
@@ -134,3 +134,4 @@ Test of the abstraction: one `predict()` contract should accommodate a PPM-style
 - 2026-09-21: added `docs/timeline.md` (from the git history) and `docs/articles/`.
 - 2026-09-21: user approved drafting articles 01 to 03 and decided the blog platform stays open (generic Markdown).
 - 2026-09-21: Step 2b completed (`4e5a723`), verified with an independent rerun. Recorded a correction to Step 2's CPU cost figures in `docs/timeline.md`.
+- 2026-09-21: articles 01 to 03 drafted (`9e4b74d`). Numbers checked against the notebook and the interpretation reviewed. Corrected a loose claim (about 30 per cent of the sequential work, actually 29.5 per cent of bytes at 3.36 of 9 steps) and front-matter commits (the commits that contain the code). Article 04 (Step 2b) is proposed and not yet drafted.
