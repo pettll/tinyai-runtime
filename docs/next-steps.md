@@ -88,11 +88,13 @@ Design notes:
 - Every byte model is one sequential step, so steps per byte no longer separates them. Report lookups per byte, CPU time per MB, peak RSS, model size, percentage escalated, gain over N=4, and gain per extra CPU second.
 - Unseen higher-order contexts (8.7 per cent at N=5 in Step 1) are a free gate signal and need explicit back-off.
 - No neural models. The question is whether the abstraction works, not how strong a predictor can be.
+- Novelty caveat: adaptive model selection and mixing are established (PPM, context mixing, variable-order Markov models). Step 2b uses them as a controlled experiment for the runtime abstraction, so name variants after the known technique and do not claim the algorithm as new. See README and `docs/concepts.md`.
 - Keep both selection rules distinct and named: 'validation minimum' versus a budget rule.
 
 - [ ] **PENDING** Generalise `tinyai.hierarchy` beyond byte-to-bit (any two or more distributions over the same alphabet), with tests.
 - [ ] **PENDING** Benchmark driver, raw JSON results, frontier and cost table in `docs/research.md` (section 'Step 2b').
 - [ ] **PENDING** Written conclusion: does adaptive model complexity move the quality versus compute frontier, and do context-dependent weights beat one global weight?
+- [ ] **PENDING** Write down what a `Predictor` interface must expose, based on what Step 2b actually used (distribution, cheap uncertainty signal, cost estimate, escalation). This feeds Step 4; no protocol is implemented yet.
 - [ ] **PENDING** Then freeze the low-level branch and move to Step 3.
 
 Untested in Step 2 and flagged in its caveats (fold into 2b where cheap): single-signal gate cost, timings with error bars, a clean-prose corpus.
@@ -103,6 +105,8 @@ Untested in Step 2 and flagged in its caveats (fold into 2b where cheap): single
 - [ ] **PENDING** Compare the current baseline, unigram/naive Bayes and a character n-gram model on accuracy and latency.
 
 ## Step 4: extract interfaces
+
+Test of the abstraction: one `predict()` contract should accommodate a PPM-style byte predictor (Step 2b), a semantic intent classifier (Step 3) and later predictors without the caller caring about the algorithm.
 
 - [ ] **PENDING** Introduce `Predictor` and `Representation` protocols only once two predictors exist (the N-gram predictor and `DecisionModel` now exist, so this is unblocked but not yet needed).
 - [ ] **PENDING** Define what `uncertainty` means in a `Prediction` result (entropy of the distribution versus one minus the top probability) before adding the type. See `docs/concepts.md`, section 1.
@@ -118,3 +122,4 @@ Untested in Step 2 and flagged in its caveats (fold into 2b where cheap): single
 - 2026-09-21: user decided the next milestone is Step 2, adaptive predictive resolution (byte to bit refinement). The public decision benchmark moves to Step 3 and interface extraction to Step 4. Noted the chain-rule design constraint and that the claim 'bit position beats more history than N=16 alone' is unsupported (the sweep stops at N=16; supported: position improves N=16 by 0.287 bits/byte).
 - 2026-09-21: Step 2 completed (`tinyai.hierarchy`, `experiments/hierarchical_benchmark.py`, results in `docs/research.md`) and verified (59 tests pass; benchmark rerun reproduces every headline figure; validation argmin points checked in the raw JSON). Fixed a misleading table label in the driver (budget rule versus validation minimum) and documented both rules.
 - 2026-09-21: user decided Step 2b (adaptive predictive model resolution) is next, then Step 3.
+- 2026-09-21: added the novelty caveat (established techniques, abstraction is the research question) to README and `docs/concepts.md` (name variants after the known technique, add an interface implications section).

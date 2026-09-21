@@ -422,8 +422,13 @@ The project should build on and benchmark against:
 - byte/character language models
 - knowledge distillation
 - AI agent operating-system research
+- PPM, context mixing and variable-order Markov models (established adaptive prediction and compression techniques)
 
 Any eventual novelty must come from measured results and architecture, not from terminology.
+
+**Novelty caveat.** Adaptive model selection and mixing are established techniques in statistical language modelling and compression, including PPM (Prediction by Partial Matching), context mixing and variable-order Markov models. TinyAI therefore does not claim novelty for the underlying prediction or mixing algorithms. The research question is whether these established techniques can serve as implementations of a broader **AI runtime abstraction**: a predictor interface that can dynamically select prediction resolution, model complexity and computational cost according to uncertainty and resource constraints. Any novelty claim must ultimately be demonstrated by the resulting abstraction, runtime, interfaces, composition model or empirical properties, not by rediscovering context mixing.
+
+**The project prefers rediscovering known techniques experimentally over pretending they are new.** Established algorithms provide useful baselines and building blocks for testing whether the proposed abstraction is useful. Do not try to make the algorithm novel prematurely; make the abstraction useful.
 
 ## Current thesis
 

@@ -325,10 +325,20 @@ llama.cpp                 → CPU and local LLM runtime
 Probabilistic programming → computation involving uncertainty
 AIOS                      → operating-system concepts for AI agents
 Compression research      → prediction as information reduction
+PPM, context mixing,
+variable-order Markov     → adaptive model selection and mixing
 Decision models           → constrained prediction and classification
 ```
 
-The potential contribution is the combination and abstraction: predictor, AI type system, AI syscalls, universal predictive substrate, adaptive representation and a CPU-first runtime. Whether that is a useful new abstraction is an experimental question. It has to be shown through measurable performance, useful APIs, memory constraints, CPU performance, composability, reproducibility and comparison against existing approaches.
+The potential contribution is the combination and abstraction: predictor, AI type system, AI syscalls, universal predictive substrate, adaptive representation and a CPU-first runtime. Whether that is a useful new abstraction is an experimental question.
+
+**Novelty caveat.** Adaptive model selection and mixing are established techniques in statistical language modelling and compression, including PPM (Prediction by Partial Matching), context mixing and variable-order Markov models. TinyAI therefore does not claim novelty for the underlying prediction or mixing algorithms. The research question is whether these established techniques can serve as implementations of a broader **AI runtime abstraction**: a predictor interface that can dynamically select prediction resolution, model complexity and computational cost according to uncertainty and resource constraints. Any novelty claim must ultimately be demonstrated by the resulting abstraction, runtime, interfaces, composition model or empirical properties, not by rediscovering context mixing.
+
+**The project prefers rediscovering known techniques experimentally over pretending they are new.** Established algorithms provide useful baselines and building blocks for testing whether the proposed abstraction is useful. Do not try to make the algorithm novel prematurely; make the abstraction useful.
+
+In practice: known technique (PPM, context mixing, variable-order prediction) sits underneath a TinyAI predictor API, and a resource-aware runtime chooses between a cheap and an expensive predictor. The test of the idea is whether one `predict()` contract can accommodate a PPM-style byte predictor, a semantic intent classifier and later predictors without the application caring about the algorithm behind it.
+
+The experiments so far suggest two adaptive axes, which could eventually both be runtime decisions: what to predict (representation) and how precisely (model complexity). It has to be shown through measurable performance, useful APIs, memory constraints, CPU performance, composability, reproducibility and comparison against existing approaches.
 
 ## 14. The research thesis
 
