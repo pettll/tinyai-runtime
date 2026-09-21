@@ -87,7 +87,7 @@ Prediction(
 
 This lets applications decide their own confidence thresholds, fallback behaviour, verification or escalation. The predictor does not necessarily **act**. It predicts. That distinction is important.
 
-PENDING (open design question): in the sketch above `uncertainty` is simply `1 - probability`, which is redundant. Before a `Prediction` type is added it must be decided what uncertainty means (for example, the entropy of the whole distribution, which differs from the probability of the top choice). This will be settled in Step 3 of `docs/next-steps.md`, with evidence from the benchmarks.
+PENDING (open design question): in the sketch above `uncertainty` is simply `1 - probability`, which is redundant. Before a `Prediction` type is added it must be decided what uncertainty means (for example, the entropy of the whole distribution, which differs from the probability of the top choice). This will be settled in Step 4 of `docs/next-steps.md` (Step 2 produces the first evidence on uncertainty-based gating), with evidence from the benchmarks.
 
 ## 2. The universal predictive substrate
 
@@ -162,7 +162,7 @@ Intent = refund, confidence = 0.54   → inspect more context
                                      → final decision
 ```
 
-NOTE (evidence so far): Step 1 (`docs/research.md`) found that count-based bit models lose to byte models per byte, per megabyte and per second on held-out enwik8 text, and that knowing the bit position within the byte is worth more than four bits of history. That result argues against a flat bit predictor. It does not test the hierarchical idea itself, which is the natural next experiment.
+NOTE (evidence so far): Step 1 (`docs/research.md`) found that count-based bit models lose to byte models per byte, per megabyte and per second on held-out enwik8 text, and that knowing the bit position within the byte is worth more than four bits of history. That result argues against a flat bit predictor. It does not test the hierarchical idea itself, which is Step 2 in `docs/next-steps.md`.
 
 The goal is to avoid spending computation where it is unnecessary. This matters because CPU and memory are the primary constraints. The experiment that would test this is in `docs/research.md` (always-bit, always-byte, hierarchical byte to bit).
 

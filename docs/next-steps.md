@@ -40,21 +40,43 @@ Decision gate: how much exploitable structure does bit-level context give compar
 - [x] **DONE** Written conclusion for the decision gate. Result: on held-out enwik8 (8 MB slice), count-based bit models give less structure than byte models per byte, per MB and per second (best byte model 2.5282 bits/byte at N = 4; best bit model 3.3397 bits/byte with bit position at N = 16; plain 16-bit context 3.6264), at 8 sequential steps per byte. Bit position within the byte is worth more than four bits of history. Recommendation: do not build a flat neural bit predictor; try uncertainty-gated byte-to-bit refinement. Verified: 31 tests pass, benchmark rerun reproduces every figure exactly. See `docs/research.md`.
 - [x] **DONE** Conceptual framing: `docs/concepts.md` (predictor, universal predictive substrate, AI type system, AI syscalls, AI runtime, AI OS), reflected in `README.md` and `docs/roadmap.md`.
 
-## Candidate next experiments (decision needed)
+## Step 2: adaptive predictive resolution (byte to bit refinement)
 
-- [ ] **PENDING** Decide the next experiment with the user: Step 2 below (real decision benchmark, moves towards a useful primitive) or the hierarchical byte-to-bit refinement experiment recommended by the Step 1 result (tests adaptive resolution in `docs/concepts.md`, section 4). The two are independent.
-- [ ] **PENDING** Optional Step 1 follow-ups: repeat timings with error bars, try a second corpus that is clean prose (enwik8 is XML markup), try interpolated or backed-off smoothing.
+Decided by the user after the Step 1 result. Question: can a predictor use a cheap byte-level prediction first and invoke bit-level prediction only when byte-level uncertainty warrants the extra computation?
 
-## Step 2: real decision benchmark
+Design constraint (chain rule): a byte distribution already induces exact bit probabilities, so "refining with bits" only helps if the bit-level model brings different information (a longer bit context, the bit position, or a different smoothing). The experiment is therefore a cascade of two different models, not a re-expression of one.
+
+Variants to compare, all on the frozen Step 1 split:
+
+| Variant | Purpose |
+| --- | --- |
+| Byte N=4 | Step 1 baseline (cheap model alone) |
+| Bit N=16 with position | Step 1 baseline (expensive model alone) |
+| Always byte-to-bit | Full refinement, no gate (upper bound on compute) |
+| Entropy-gated | Refine when byte-distribution entropy exceeds a threshold |
+| Confidence-gated | Refine when the top byte probability is below a threshold |
+| Benefit-gated (optional) | Refine when the expected gain per extra sequential step, estimated on validation, exceeds a price |
+| Oracle gate | Refine only when it helps (reference upper bound, not deployable) |
+
+Thresholds are chosen on validation only. Report bits per byte against sequential steps per byte (1 + 8 x refined fraction), CPU time per MB, peak RSS and model size. The interesting result is a point that beats Step 1's frontier: better than byte N=4 at less work than always refining.
+
+- [ ] **PENDING** Hierarchical predictor and gates in `src/tinyai`, with tests (normalisation, determinism, gate boundaries, oracle never worse than either model).
+- [ ] **PENDING** Benchmark driver, raw JSON results, frontier table in `docs/research.md` (section 'Step 2').
+- [ ] **PENDING** Written conclusion: does adaptive resolution move the accuracy versus sequential-work frontier?
+- [ ] **PENDING** Tracked engineering metric: peak RSS was 2.33 GB in Step 1, almost all temporary int64 context arrays. Use chunked or streaming context computation in the new driver and report the new peak.
+
+Later, if Step 2 works: repeat the mechanism over more levels (semantic, token, character, byte, bit) rather than only byte to bit.
+
+## Step 3: real decision benchmark
 
 - [ ] **PENDING** Choose a public intent or classification dataset (check licence first).
 - [ ] **PENDING** Compare the current baseline, unigram/naive Bayes and a character n-gram model on accuracy and latency.
 
-## Step 3: extract interfaces
+## Step 4: extract interfaces
 
 - [ ] **PENDING** Introduce `Predictor` and `Representation` protocols only once two predictors exist (the N-gram predictor and `DecisionModel` now exist, so this is unblocked but not yet needed).
 - [ ] **PENDING** Define what `uncertainty` means in a `Prediction` result (entropy of the distribution versus one minus the top probability) before adding the type. See `docs/concepts.md`, section 1.
-- [ ] **PENDING** Choose between Phase 2 (tiny neural bit predictor) and Phase 3 (uncertainty-based refinement) based on Step 1 results.
+- [ ] **PENDING** Choose between Phase 2 (tiny neural bit predictor) and Phase 3 (uncertainty-based refinement) based on Step 1 and Step 2 results. Step 1 argues against a flat neural bit predictor.
 
 ## Work log
 
@@ -63,3 +85,4 @@ Decision gate: how much exploitable structure does bit-level context give compar
 - NOTE: enwik8 SHA-256 was recorded on first download (trust on first use). PENDING: cross-check against an independently published value.
 - 2026-09-21: Step 1 completed (metrics, `ngram.py`, `experiments/ngram_benchmark.py`, results in `docs/research.md`), verified by rerunning the tests and the whole benchmark. `experiments/bit_prediction.py` removed.
 - 2026-09-21: added `docs/concepts.md` and updated README and the roadmap with the conceptual framing.
+- 2026-09-21: user decided the next milestone is Step 2, adaptive predictive resolution (byte to bit refinement). The public decision benchmark moves to Step 3 and interface extraction to Step 4. Noted the chain-rule design constraint and that the claim 'bit position beats more history than N=16 alone' is unsupported (the sweep stops at N=16; supported: position improves N=16 by 0.287 bits/byte).
