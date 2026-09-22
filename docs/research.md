@@ -843,3 +843,272 @@ default composition operator should be mixing rather than escalation. Carry the
 adaptive complexity only where the expensive predictor is genuinely expensive
 relative to the gate, which is a neural or retrieval predictor, not an order-6
 count table.
+
+## Step 3: real decision benchmark
+
+Steps 1, 2 and 2b all asked `P(next byte | context)`. Step 3 asks whether the
+same predictor abstraction carries a *semantic* target, `P(intent | text)`,
+without the predictor becoming a wrapper around a language model. The sub-step
+sequence is 3a (dataset and licence), 3b (adapter), 3c (first predictor family),
+3d (a second family behind the identical interface) and 3e (the comparison).
+
+**3a and 3b are done and are not repeated here.** The dataset selection, the
+licence discrepancy between the two distributions of CLINC150 and the reasons
+AG News and 20 Newsgroups were dropped are in
+[`docs/dataset-shortlist.md`](dataset-shortlist.md); the corpus record, checksum,
+format and fetch instructions are in [`docs/datasets.md`](datasets.md). The
+canonical adapter is `tinyai.datasets.load_clinc150`.
+
+### Step 3c: the first semantic predictor family
+
+#### Question
+
+Can a deliberately small, CPU-only, stdlib predictor expose
+`predict(text) -> DecisionResult` over all 150 CLINC150 intents, and is the
+result useful enough that the abstraction is worth testing with a second
+predictor family? This informs 3d and 3e; it cannot settle them.
+
+#### Novelty, stated plainly
+
+The predictor is a multinomial naive Bayes classifier over a bag of lower-cased
+word counts with additive (Lidstone) smoothing. This is an established
+technique, decades old, and this project claims no novelty for it whatsoever.
+It was chosen as a baseline and a building block, for five reasons that are all
+about fit rather than strength: it uses the same
+`(count + alpha) / (total + alpha * size)` estimator as `tinyai.ngram`, so the
+codebase stays stylistically coherent; it is stdlib-only and CPU-first, so it
+cannot become an LLM wrapper by accident; it produces a full normalised
+distribution over every class as a by-product, which the interface requires;
+it has exactly one tunable, which keeps the validation discipline cheap; and its
+stored state is explicit and countable. As in Step 2b, the research question is
+whether such a technique can serve as an *implementation of a runtime
+abstraction*, not whether the algorithm is new.
+
+The character-trigram-plus-word overlap scheme in `tinyai.decision.DecisionModel`
+was deliberately **not** reused. It scores text against the label *strings*
+rather than against training data, which is what produced the misleading README
+result recorded in the initial review, and repeating it here would have repeated
+that mistake.
+
+#### Setup
+
+Dataset: CLINC150, `clinc/oos-eval` distribution of `data_full.json`, licence
+CC BY 3.0 Unported. File 2,495,390 bytes, SHA-256
+`36923c3705a59e08fe9c3883d8bc2dd966ef93e22cb78ac41171782a698d56e0` (matching
+`docs/datasets.md`). The official split is used unmodified: 15,000 train
+(exactly 100 per label), 3,000 validation, 4,500 test, over 150 in-scope
+intents. Mean query length on test is 8.34 word tokens.
+
+**Scope limit, stated plainly:** the out-of-scope portions (`oos_train`,
+`oos_val`, `oos_test`, 1,200 examples in total) are **excluded entirely** from
+Step 3c. `docs/dataset-shortlist.md` allows this for the first baseline. This is
+a declared limitation, not an omission: nothing below says anything about
+out-of-scope detection, which is a large part of what CLINC150 exists to
+measure.
+
+Hardware: Apple M3, 8 cores, 17,179,869,184 bytes RAM, macOS-26.6-arm64.
+Python 3.14.3, numpy 2.5.3, git commit `42c2567`. Seed 20250921, recorded for
+provenance only: nothing in this driver is stochastic, since fitting is a
+deterministic count, selection is a deterministic argmax with a documented
+tie-break, and prediction is deterministic.
+
+Raw results: `results/semantic_benchmark-20260922T092710Z.json` (headline run),
+with `-20260922T092717Z` an identical-configuration rerun and `-20260922T092731Z`
+the pure-Python backend. Command: `python experiments/semantic_benchmark.py`.
+
+#### Method
+
+Definitions. **Accuracy** is the fraction of test queries whose top-1 label is
+correct. **Macro-F1** is the unweighted mean of the per-label F1 scores over all
+150 labels, with an undefined precision or recall (zero denominator) scored 0,
+and with every declared label contributing to the mean even if it is never
+predicted, so a model that ignores a class is penalised for it. Both are
+implemented in `tinyai.semantic` with stdlib only; macro-F1 is verified against
+a hand-computed four-label example in `tests/test_semantic.py`, including a
+label that never appears, rather than assumed correct. **Model size** is the
+in-memory sparse state (vocabulary strings plus the `(word, label)` count
+dictionaries), measured with `sys.getsizeof` in the same way as
+`tinyai.ngram.ConditionalCounts.size_bytes`; it is not a serialised size.
+**Stored parameters** are reported two ways: the distinct `(word, label)` pairs
+actually stored, and the dense `vocabulary x labels` table the model stands for.
+The **calibration signal** is deliberately proportionate: the mean top-1
+probability on correct test predictions against incorrect ones. It is not a
+reliability diagram and not an expected calibration error, and it says nothing
+about whether the absolute confidence matches the empirical accuracy.
+
+Selection discipline, unchanged from Steps 1 to 2b. The vocabulary and all
+class-conditional counts were fitted on **train only**. The smoothing alpha was
+selected on **validation only**, over the grid
+{0.001, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0}, by highest validation accuracy
+with ties broken towards the smaller value. The choice was then locked and
+**test was scored once**. Nothing below was chosen on test.
+
+Interface. The predictor exposes `fit(examples, labels)` and
+`predict(text) -> DecisionResult`, reusing `tinyai.decision.DecisionResult`
+unchanged rather than inventing a second result type.
+`DecisionResult.probabilities` is a dict over all 150 labels summing to 1, which
+is what makes macro-F1 and the calibration signal computable from the result
+alone. The driver evaluates a **list** of named `(factory, grid)` families, so
+the Step 3d family is one appended entry.
+
+#### Results
+
+Validation, used for selection only (accuracy and macro-F1 on 3,000 examples):
+
+| alpha | validation accuracy | validation macro-F1 |
+| --- | --- | --- |
+| 0.001 | 0.8603 | 0.8578 |
+| 0.01 | 0.8697 | 0.8675 |
+| **0.05** | **0.8713** | **0.8689** |
+| 0.1 | 0.8697 | 0.8670 |
+| 0.25 | 0.8673 | 0.8640 |
+| 0.5 | 0.8580 | 0.8541 |
+| 1.0 | 0.8430 | 0.8382 |
+| 2.0 | 0.8220 | 0.8162 |
+
+Selected: **alpha = 0.05**. The curve is flat between 0.01 and 0.25 (a spread of
+0.0040 in validation accuracy) and falls away above 0.5, so the choice is not
+delicate.
+
+Quality, with the locked alpha (test scored once, 4,500 examples):
+
+| Split | Examples | Accuracy | Macro-F1 |
+| --- | --- | --- | --- |
+| Train | 15,000 | 0.9834 | 0.9834 |
+| Validation | 3,000 | 0.8713 | 0.8689 |
+| **Test** | **4,500** | **0.8751** | **0.8742** |
+| Random baseline (1/150) | 4,500 | 0.0067 | not computed |
+| Majority class (`accept_reservations`, chosen on train) | 4,500 | 0.0067 | 0.0001 |
+
+Test accuracy 0.8751 is 3,938 correct of 4,500. A uniform random predictor's
+macro-F1 depends on the draw and was not computed analytically, so only its
+accuracy is given.
+
+Resources:
+
+| Metric | Value |
+| --- | --- |
+| Training time (fit on 15,000 examples) | 0.0295 s |
+| Model size, sparse state | 1,183,174 bytes (1.13 MiB) |
+| Dense numpy log-probability matrix | 6,066,000 bytes (5.78 MiB) |
+| Vocabulary | 5,055 words |
+| Stored `(word, label)` entries | 20,637 |
+| Dense parameter count (5,055 x 150) | 758,250 |
+| Peak RSS, whole process | 221,724,672 bytes (211.4 MiB) |
+| Cold inference (first call after fit) | 79.00 us/query |
+| Warm inference (mean of 500 single calls) | 45.87 us/query |
+| Batch (4,500 queries back to back) | 45.38 us/query, 22,036 queries/s |
+| Pure-Python backend, warm | 188.00 us/query (4.1x the numpy path) |
+
+Calibration signal (test):
+
+| Group | Count | Mean top-1 probability |
+| --- | --- | --- |
+| Correct | 3,938 | 0.9547 |
+| Incorrect | 562 | 0.6588 |
+| Separation | | 0.2959 |
+
+Reproducibility. An identical-configuration rerun reproduced the selected alpha,
+the vocabulary size, the stored-entry count, the model size and every accuracy,
+macro-F1 and confidence value **exactly**. Training time varied by about 3.3 per
+cent and warm latency by about 0.5 per cent between the two runs. The
+pure-Python backend produced test accuracy 0.8751111111111111 and macro-F1
+0.8742194560097225, identical to the numpy backend to full stored precision, and
+selected the same alpha; it is 4.1x slower per warm query.
+
+#### Discussion
+
+*Observation.* The predictor reaches 0.8751 accuracy and 0.8742 macro-F1 on a
+150-way classification task with 100 training examples per class, at 1.13 MiB of
+stored state, 0.03 s of training and 46 us per query on one CPU core. Accuracy
+and macro-F1 are within 0.0009 of each other, which is what a class-balanced
+test split and a model that does not collapse onto a few classes should produce.
+The train-to-test gap is 10.83 percentage points. Errors are concentrated:
+20 of the 150 labels have no test error at all, while 9 labels get at least 10
+of their 30 test queries wrong. The largest confusion pairs are semantic near-
+synonyms rather than noise, led by `rewards_balance` predicted as
+`redeem_rewards` (13 of 30), `traffic` as `directions` (9), and
+`pay_bill` as `bill_due` and `calendar` as `calendar_update` (6 each). The
+out-of-vocabulary token rate on test is 2.43 per cent, and 3 of the 4,500 test
+queries consist entirely of unseen words.
+
+*Interpretation.* On its own terms this is a decent result rather than an
+impressive one, and both halves of that matter. It is 131x the random and
+majority-class baselines, which is the only comparison this session actually
+measured, so the task is clearly being solved rather than guessed. But 12.5 per
+cent of queries are still wrong, the errors sit exactly where a bag of words
+should struggle (pairs of intents that share almost all of their vocabulary and
+differ by word order or by one discriminating verb), and the 10.83-point
+train-to-test gap says the model is partly memorising a 5,055-word vocabulary
+rather than generalising. **PENDING:** published CLINC150 in-scope accuracy
+figures for stronger models were not looked up or verified in this session, so
+no claim is made here about how far off the state of the art this is. That
+comparison is worth making in 3e and should be cited, not recalled.
+
+The interface held. `DecisionResult` was reused unchanged; a 150-entry
+probability dict summing to 1 fell out of the model rather than having to be
+constructed; and the driver never needed to know what was behind `predict`. The
+confidence separation of 0.2959 means the top-1 probability carries usable
+information about correctness, which is what a runtime would need if it were
+ever to gate or escalate on this predictor. None of that is evidence that the
+abstraction *generalises*, because one family cannot distinguish "this is a good
+interface" from "this interface is a description of naive Bayes". That is
+exactly what 3d exists to test.
+
+#### Caveats and limitations
+
+- **Out-of-scope queries are excluded entirely.** The 1,200 `oos_*` examples
+  were not fitted on and not scored. Nothing here measures out-of-scope
+  detection, and the reported confidence separation is between correct and
+  incorrect *in-scope* predictions only.
+- **One predictor family.** 3d and 3e are not attempted. No claim about the
+  abstraction generalising can be made from this section.
+- **Model size is an in-memory measurement**, not a serialised size, and it uses
+  `sys.getsizeof`, which counts container overhead but not shared small integer
+  objects. The dense matrix size is exact; the sparse figure is approximate.
+- **Peak RSS is process-wide** and includes the interpreter, numpy and the
+  loaded JSON dataset. It is an upper bound on the predictor's own cost, not an
+  attribution to it.
+- **Timings have no error bars.** Two runs differed by about 3.3 per cent on
+  training time. This is the same gap flagged in Steps 2 and 2b and is still
+  open.
+- **The calibration signal is deliberately minimal.** Mean confidence on correct
+  against incorrect is not a reliability diagram and not an expected calibration
+  error. It shows separation, not calibration.
+- **Unknown words are skipped**, not smoothed against an extended vocabulary.
+  This is the ordinary choice and is stated rather than hidden; at a 2.43 per
+  cent out-of-vocabulary rate it is unlikely to matter much, but it was not
+  ablated.
+- **Only one tokenisation was tried.** No stop-word list, no stemming, no
+  sub-word units, no bigrams. Tokenisation is a representation choice, which
+  this project treats as a variable, and it was held fixed here.
+- **The alpha grid is finite** and was not refined around the optimum.
+- **The test split was scored once**, as designed, but this section reports
+  train and validation scores alongside it; those were computed with the already
+  locked alpha and did not influence any choice.
+
+#### Conclusion: partial, and explicitly incomplete
+
+Step 3c delivers what it set out to: a semantic predictor that is small,
+CPU-only, stdlib-only, deterministic and demonstrably not an LLM wrapper, behind
+`predict(text) -> DecisionResult` with a full 150-label distribution, reaching
+0.8751 accuracy and 0.8742 macro-F1 on the CLINC150 test split against a 0.0067
+random and majority-class baseline, in 1.13 MiB and 46 us per query.
+
+**This is a partial conclusion and cannot be more.** Step 3d (a second predictor
+family behind the identical interface) and Step 3e (the comparison of quality,
+memory, CPU and model size across families, plus the question of whether the
+interface itself had to change to admit the second family) are **PENDING** and
+were not attempted. The abstraction test is the comparison, not this section: a
+single predictor family behind an interface proves only that the interface can
+describe that one family. Until a structurally different predictor is fitted
+behind the same `fit`/`predict` shape without the driver changing, **no claim
+that the predictor abstraction generalises from `P(next byte | context)` to
+`P(intent | text)` is supported by this project.**
+
+Recommendation: proceed to 3d, and choose a second family that is genuinely
+structurally different from a count table (a nearest-centroid or linear model
+over the same tokens, or a small learned classifier), so that the interface is
+put under real strain rather than being handed a second variant of the same
+thing. Look up and cite published CLINC150 accuracy figures in 3e so the
+quality number has an external reference point.

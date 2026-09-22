@@ -3,6 +3,14 @@ from .decision import DecisionModel, DecisionResult
 from .hierarchy import VariantSummary, refined_byte_distribution
 from .ngram import ConditionalCounts, EvaluationResult, NGramModel
 from .representations import BitRepresentation, ByteRepresentation
+from .semantic import (
+    BagOfWordsNaiveBayes,
+    ConfidenceSummary,
+    accuracy,
+    confidence_summary,
+    macro_f1,
+    tokenise,
+)
 
 __all__ = [
     "ClincSplits",
@@ -10,6 +18,12 @@ __all__ = [
     "load_clinc150",
     "DecisionModel",
     "DecisionResult",
+    "BagOfWordsNaiveBayes",
+    "ConfidenceSummary",
+    "accuracy",
+    "confidence_summary",
+    "macro_f1",
+    "tokenise",
     "BitRepresentation",
     "ByteRepresentation",
     "ConditionalCounts",

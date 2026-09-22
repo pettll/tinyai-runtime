@@ -163,10 +163,27 @@ table, the lookup accounting and the cheap context signals) live in
 `tests/test_model_resolution.py`; only the driver is here. Conclusions are in
 `docs/research.md`, section "Step 2b: adaptive predictive model resolution".
 
-## Step 3 dataset (no benchmark driver yet)
+## semantic_benchmark.py
 
-The CLINC150 dataset for the step 3 real decision benchmark can now be fetched
-(`scripts/fetch_clinc150.py`) and loaded and validated
-(`tinyai.datasets.load_clinc150`), with tests in `tests/test_datasets.py`. No
-benchmark driver exists here yet; that is step 3c onwards, tracked in
-`docs/next-steps.md`.
+The step 3c experiment: the first semantic predictor family. It answers
+"can the predictor abstraction used for byte prediction carry
+`P(intent | text)` over CLINC150's 150 in-scope intents, behind a deliberately
+small CPU-only implementation rather than an LLM?" The predictor is a
+multinomial naive Bayes bag-of-words classifier with additive smoothing
+(`tinyai.semantic`, tests in `tests/test_semantic.py`) - an established
+technique, used here as a baseline, with the interface rather than the
+algorithm under test. It fits on the official train split, selects the
+smoothing alpha on validation only, scores test once, and excludes the `oos_*`
+portions entirely (a stated scope limit for 3c). The driver evaluates a **list**
+of named predictor families described by a factory and a hyperparameter grid, so
+the step 3d family is one appended `Family` entry rather than a redesign; only
+one family exists today. It reports accuracy, macro-F1 (implemented in
+`tinyai.semantic`, stdlib only), model size, stored `(word, label)` entries,
+training time, cold and warm per-query latency, batch throughput, peak RSS and
+a mean-confidence-on-correct-versus-incorrect calibration signal, against the
+random (1/150) and majority-class baselines, writing raw JSON to `results/`.
+Run it with `python experiments/semantic_benchmark.py`, and
+`--alpha-grid 0.01,0.1,1.0`, `--out /tmp/quick` or `--no-numpy` (the pure-Python
+reference path) to vary it. The CLINC150 file comes from
+`scripts/fetch_clinc150.py`. Conclusions are in `docs/research.md`, section
+"Step 3: real decision benchmark".
