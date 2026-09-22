@@ -1451,3 +1451,485 @@ predictor abstraction generalises from `P(next byte | context)` to
 `P(intent | text)` are all **Step 3e**, and are **PENDING**. This section
 juxtaposes its own numbers with 3c's for convenience only and draws no
 conclusion from the juxtaposition. As 3c deferred to 3d, 3d defers to 3e.
+
+### Step 3e: comparison and conclusion
+
+#### Two questions, deliberately kept apart
+
+Everything below separates two claims that are easy to blur together, and that
+this section refuses to let stand in for one another:
+
+- **Abstraction validity.** Can materially different predictor implementations
+  be plugged into the same runtime and evaluation contract without that contract
+  changing? This is the Step 3 research question. 3d already produced the
+  evidence: a generative sparse count table and a discriminatively trained dense
+  weight matrix were both fitted and scored through one `fit`/`predict` shape,
+  and the benchmark driver changed by one import line and one appended list
+  entry.
+- **Predictor quality.** How well does a particular implementation score on this
+  benchmark? This is a separate and much weaker claim. It is about two specific
+  algorithms, on one dataset, under one tokenisation, with out-of-scope queries
+  excluded entirely. It says nothing about the abstraction.
+
+A quality number is not evidence for the abstraction, and the abstraction
+holding is not evidence that either predictor is good. The Step 3 conclusion
+below is built from the first kind of evidence only.
+
+#### First: were 3d's quality numbers capped-early or near-converged?
+
+3d locked `l2 = 0` on validation and then reported test quality for a fit that
+**stopped on the 300-iteration cap with the objective still falling**. Before
+any comparison could honestly treat those figures as "the model's performance",
+that had to be settled, because a capped optimisation and a converged one are
+different models.
+
+`experiments/semantic_convergence_check.py` refits the **already-locked**
+configuration - the same `l2 = 0`, the same learning rate 2.0, momentum 0.9 and
+tolerance 1e-7 - at a ten-times-higher cap of 3,000 iterations, scores the test
+split once, and then refits at the original 300-iteration cap in the same
+process on the same machine so the two are directly comparable. **This is a
+diagnostic rerun of one already-chosen configuration, not a new selection:** the
+validation grid is not re-run and `l2 = 0` is not re-chosen. The cap of 3,000
+was fixed as a budget rather than "however long convergence takes", because the
+unregularised cross-entropy objective on these features has no finite minimiser
+and might never satisfy the tolerance. Stated plainly: this cap was raised
+**after** seeing 3d's convergence diagnostic. It was raised on the basis of the
+training objective, never on a test score, and test was scored once per
+configuration, but it is a knob turned after the fact and is labelled as such
+rather than folded into the locked protocol.
+
+Raw results: `results/semantic_convergence_check-20260922T101856Z.json`. Same
+corpus SHA-256 `36923c...d56e0`, same Apple M3 / macOS-26.6-arm64 / Python
+3.14.3 / numpy 2.5.3, git commit `51ead38`.
+
+| | Cap 300 (3d's locked configuration) | Cap 3,000 (diagnostic refit) |
+| --- | --- | --- |
+| Iterations run | 300 | 3,000 |
+| Converged | **no (hit the cap)** | **no (hit the cap)** |
+| First training objective | 5.0106 | 5.0106 |
+| Final training objective | 0.2006 | 0.0211 |
+| Objective improvement at the last step | 5.818e-4 | 6.918e-6 |
+| Test accuracy | 0.8896 | **0.9056** |
+| Test macro-F1 | 0.8893 | **0.9055** |
+| Test errors (of 4,500) | 497 | 425 |
+| Training time | 49.7417 s | 502.5820 s |
+
+**The convergence check materially changed 3d's quality numbers.** Test accuracy
+rose by 0.0160 (1.60 percentage points, 0.8896 to 0.9056) and macro-F1 by 0.0162
+(0.8893 to 0.9055), cutting test errors from 497 to 425, a 14.5 per cent
+reduction. The final training objective fell by a factor of 9.49 (0.2006 to
+0.0211). So 3d's figures were **capped-early, not near-converged**, and 3d was
+right to flag them as capped-optimisation numbers rather than presenting them as
+the family's performance.
+
+Two further findings, both recorded because they matter more than the headline:
+
+- **Ten times the iteration budget still did not converge.** At iteration 3,000
+  the objective was still falling by 6.918e-6 per step, roughly 69 times the
+  1e-7 tolerance the stopping rule tests against. The trajectory is flattening -
+  the per-step improvement is about 84 times smaller than at iteration 300 - but
+  "train it for longer" has no natural stopping point here, which is what an
+  unregularised cross-entropy objective on near-separable bag-of-words features
+  should be expected to do. **No converged number for this family exists in this
+  project, at any cap tried.**
+- **Longer training made the model more confident about its mistakes.** Mean
+  top-1 confidence on correct predictions rose from 0.8393 to 0.9307, but on
+  *incorrect* predictions it rose further in relative terms, from 0.3880 to
+  0.5465, so the confidence separation **fell** from 0.4513 to 0.3843. A runtime
+  that gated or escalated on this predictor's confidence would get a slightly
+  worse signal from the better-fitted model. This is a directly relevant
+  observation for Step 4's `uncertainty` question and was not anticipated.
+
+Reproducibility, as a by-product: the 300-iteration refit reproduced 3d's
+benchmark test accuracy and macro-F1 **bit-for-bit** (0.8895555555555555 and
+0.8893169830917956), from a different script, at a different git commit, in a
+different process. Its first and final objectives also reproduce 3d's separately
+measured 5.0106 and 0.2006. That is independent confirmation of 3d's headline
+figures.
+
+**How the rest of this section uses these numbers.** The locked, protocol-clean
+figure for the 3d family remains **0.8896**; the 3,000-iteration figure
+**0.9056** is a diagnostic, reported alongside it and never substituted for it.
+Both appear in the comparison table, clearly labelled. The direction of the
+quality comparison is unchanged by the check - softmax regression scored higher
+than naive Bayes at both caps - but its magnitude was understated by roughly a
+factor of two, and its cost was understated by an order of magnitude.
+
+#### 1. Quality and cost comparison (predictor quality only)
+
+All 3c and 3d figures come from the **same benchmark run**,
+`results/semantic_benchmark-20260922T095455Z.json` (git commit `e71b7d7`), so
+the two families were measured on the same machine in the same process; the 3c
+latency figures therefore differ very slightly from those quoted in the 3c
+section above, which came from that section's own earlier run. The cap-3,000
+column comes from `results/semantic_convergence_check-20260922T101856Z.json`.
+
+| Metric | 3c naive Bayes (alpha = 0.05) | 3d softmax regression, cap 300 (locked) | 3e diagnostic, cap 3,000 |
+| --- | --- | --- | --- |
+| Test accuracy | 0.8751 | 0.8896 | 0.9056 |
+| Test macro-F1 | 0.8742 | 0.8893 | 0.9055 |
+| Test errors (of 4,500) | 562 | 497 | 425 |
+| Training time | **0.0297 s** | 49.2923 s | 502.5820 s |
+| Cold inference | 70.88 us/query | 312.54 us/query | not measured |
+| Warm inference | 45.58 us/query | **43.24 us/query** | not measured |
+| Batch throughput | 21,834 queries/s | **23,539 queries/s** | not measured |
+| Model size (in-memory state) | **1,183,174 B (1.13 MiB)** | 6,417,158 B (6.12 MiB) | 6,417,158 B (6.12 MiB) |
+| Dense matrix bytes | 6,066,000 (optional accelerator) | 6,066,000 (the model itself) | 6,066,000 (the model itself) |
+| Stored entries | **20,637** sparse `(word, label)` counts | 758,400 dense parameters | 758,400 dense parameters |
+| Dense parameter count (5,055 x 150) | 758,250 | 758,250 | 758,250 |
+| Vocabulary | 5,055 | 5,055 | 5,055 |
+| Dependency | **stdlib only** (numpy optional) | requires numpy | requires numpy |
+| Mean confidence, correct | 0.9547 | 0.8393 | 0.9307 |
+| Mean confidence, incorrect | 0.6588 | 0.3880 | 0.5465 |
+| Confidence separation | 0.2959 | **0.4513** | 0.3843 |
+| Peak RSS after this family | 219,856,896 B (210 MiB) | 935,116,800 B (892 MiB) | see note |
+
+Notes on the table. **Peak RSS** is process-wide and monotonic, so it is an
+upper bound and not an attribution to the predictor; the convergence-check
+script ran both of its fits in one process, so its peaks (768,360,448 B after
+the 3,000-iteration fit, 798,932,992 B after the 300-iteration fit that followed
+it) cannot be attributed per configuration and are deliberately not given a
+column. **Latency was not measured** in the convergence check, which times
+training and scores test once rather than repeating the driver's cold, warm and
+batch protocol; the latency rows are benchmark-run figures only. **Model size is
+not like for like** between the families: 3c's is an approximate `sys.getsizeof`
+measurement of a sparse structure, 3d's is an exact `ndarray.nbytes` figure for
+a genuinely dense array. **Dense matrix bytes are the same number for a
+different reason** in each column: for naive Bayes it is an optional numpy
+accelerator that is absent (0 bytes) on the stdlib path, for softmax regression
+it is the model.
+
+What the numbers say, as a narrow quality finding:
+
+- **Quality.** Softmax regression is better on this dataset, by 0.0144 accuracy
+  at the locked cap and by 0.0304 at the 3,000-iteration cap (macro-F1: 0.0151
+  and 0.0313). Both are real but small: the better model still gets 425 of 4,500
+  test queries wrong.
+- **Training cost.** This is where the families are not close. Naive Bayes fits
+  in 0.0297 s; softmax regression takes 1,657 times longer at the locked cap and
+  16,899 times longer at the diagnostic cap. Buying 3.04 accuracy points cost
+  roughly four orders of magnitude in training time.
+- **Inference cost is effectively a tie**, and mildly favours softmax regression
+  warm (43.24 against 45.58 us/query, 5 per cent). Naive Bayes is 4.4 times
+  faster cold, which matters for a short-lived process. Both are tens of
+  microseconds on one CPU core.
+- **Deployment cost favours naive Bayes clearly**: 5.4 times smaller in memory,
+  36.7 times fewer stored numbers, and **stdlib only**. The numpy requirement is
+  a categorical rather than a quantitative difference: softmax regression is an
+  experiments-only predictor in this project, because numpy is in the optional
+  `experiments` extra and is never a core dependency.
+- **Confidence behaviour differs in a way neither family's accuracy shows.**
+  Naive Bayes is very confident overall (0.9547 on correct answers) with modest
+  separation (0.2959); the capped softmax model is less confident overall but
+  separates best (0.4513); training it longer raises both confidences and
+  *reduces* separation to 0.3843.
+
+Overall, on this benchmark, **there is no dominating predictor.** Softmax
+regression wins on accuracy and macro-F1 and ties on warm inference; naive Bayes
+wins on training time, model size, stored parameters, cold latency and
+deployability, by wide margins. Which is preferable depends entirely on which
+cost the caller is paying - which is itself an argument for the runtime
+abstraction, since that is exactly the choice a resource-aware runtime would
+want to make.
+
+#### 2. Interface strain, in three tiers
+
+3d asked what the interface actually required. 3e sorts that evidence into three
+tiers, because "the interface held" is true of the first two and false of the
+third, and collapsing them would overstate the result. Nothing in this
+subsection is new evidence: it is 3c's and 3d's own records, sorted, plus what
+this section's own convergence check ran into.
+
+**Tier 1, the core predictor contract.** `fit(examples, labels)` and
+`predict(text) -> DecisionResult`. **This held without qualification.** Both
+families implement exactly these two methods with the same signatures.
+`tinyai.decision.DecisionResult` was reused unchanged for both, the same result
+type the byte-prediction work uses; the 150-entry probability distribution
+summing to 1 fell out of the naive Bayes posterior and out of the softmax
+directly, so no result type, no normalisation helper and no adapter was added.
+`accuracy`, `macro_f1` and `confidence_summary` were reused unmodified across
+both families, as was `tinyai.semantic.tokenise`. The driver's `score_split`,
+`measure_latency`, `reference_baselines`, selection argmax and JSON payload
+construction were not touched when the second family arrived.
+
+**Tier 2, runtime and evaluation metadata.** The driver reads six introspection
+properties off whatever it is handed: `training_examples`, `vocabulary_size`,
+`stored_entries`, `dense_parameter_count`, `size_bytes()` and
+`dense_matrix_bytes()`. **These held too - the second family supplied all six -
+but with the qualification 3d raised and this section keeps.** Two of them mean
+something structurally different for a dense model than for a sparse one.
+`stored_entries` counts distinct non-zero `(word, label)` pairs for naive Bayes
+(20,637) and *every* parameter for softmax regression (758,400), because
+gradient descent leaves essentially no weight at zero; both figures are honest
+but they are not measuring the same thing, and the 36.7x ratio in the table
+above is therefore a ratio between two different definitions.
+`dense_matrix_bytes()` is an optional accelerator artefact for naive Bayes,
+reporting 0 on the stdlib path, and is the model itself for softmax regression,
+even though both report 6,066,000 bytes here for the same `5,055 x 150` shape.
+So the contract that actually held is wider than `fit`/`predict`: it is "a
+fitted predictor that can describe its own size and parameter count", and two of
+its six fields carry family-dependent meaning that only the prose records.
+
+**Tier 3, training diagnostics.** `iterations_run`, `converged` and
+`loss_history`. **This is the one place where the strain was real.** They are
+not part of the shared interface at all. Naive Bayes has no analogue of any of
+them, and the driver's per-family record has no slot for them - checked against
+the raw results file rather than assumed: no field named `iterations_run`,
+`converged` or `loss_history` exists in either family record of
+`results/semantic_benchmark-20260922T095455Z.json`. In 3d they were therefore
+measured outside the driver in a separate one-off script. In 3e the same thing
+happened again: the convergence check is a second separate script, for the same
+reason. The single most consequential qualification on 3d's headline number -
+that training never converged, and that the number moves by 1.60 accuracy points
+when the cap is lifted - was invisible to the benchmark driver and had to be
+carried in prose, twice.
+
+**The recommendation is deliberately NOT to redesign the interface now to fix
+this, and no new API is proposed here.** The gap is documented, not designed
+away. Two predictor families are a thin basis for inventing a diagnostics
+protocol: anything designed now would be shaped by softmax regression's
+particular notion of "iteration" and "convergence", which a nearest-centroid
+model, a sequence model or a tree ensemble would not share, and the project
+would be formalising one implementation's guess. Step 4 (interface extraction)
+is still **PENDING** and is the right place for it. What 3e contributes is
+evidence for it to design from: two concrete, recorded instances of a diagnostic
+that changed how a result must be read and had nowhere to live.
+
+#### 3. Published CLINC150 figures: context, not a benchmark result
+
+**This is not a like-for-like comparison and must not be read as a scoreboard
+position.** It is included because 3c recommended an external reference point
+and flagged its citation as not independently verified.
+
+The citation is now verified from a fetched source. Stefan Larson, Anish
+Mahendran, Joseph J. Peper, Christopher Clarke, Andrew Lee, Parker Hill,
+Jonathan K. Kummerfeld, Kevin Leach, Michael A. Laurenzano, Lingjia Tang and
+Jason Mars, "An Evaluation Dataset for Intent Classification and Out-of-Scope
+Prediction", *Proceedings of the 2019 Conference on Empirical Methods in Natural
+Language Processing and the 9th International Joint Conference on Natural
+Language Processing (EMNLP-IJCNLP)*, 2019, DOI `10.18653/v1/D19-1131`,
+<https://aclanthology.org/D19-1131/>. Title, full author list, venue, year and
+DOI were read from that page in this session rather than recalled.
+
+The figures below are that paper's Table 2, in-scope accuracy, **Full** data
+condition, read from the ar5iv rendering of the arXiv preprint at
+<https://ar5iv.labs.arxiv.org/html/1909.02027>. Its caption reads "Benchmark
+classifier results under each data condition using the *oos-train* (top half)
+and *oos-threshold* (bottom half) prediction methods." The Full condition is 100
+in-scope training queries per intent, which is the split this project uses;
+that was confirmed independently from the `clinc/oos-eval` README, which
+describes `data_full.json` as 100 training, 20 validation and 30 test queries
+per in-scope intent plus 100 out-of-scope training and validation queries and
+1,000 out-of-scope test queries.
+
+| Classifier | In-scope accuracy, oos-train | In-scope accuracy, oos-threshold |
+| --- | --- | --- |
+| FastText | 89.0 | 88.6 |
+| SVM | 91.0 | 88.2 |
+| CNN | 91.2 | 90.9 |
+| Rasa | 91.5 | 90.9 |
+| DialogFlow | 91.7 | 90.8 |
+| MLP | 93.5 | 93.4 |
+| BERT | 96.9 | 96.2 |
+
+**Verification status, stated plainly.** The citation metadata is **verified**
+against the ACL Anthology entry. The Table 2 figures rest on **one** fetched
+source, the ar5iv rendering, fetched twice with different prompts and agreeing
+both times. A second, independent check was attempted and **failed**: the ACL
+Anthology PDF was downloaded but could not be text-extracted in this environment
+(no PDF text-extraction tool available; a manual stream decompression recovered
+only the references page). So this is one source read consistently, not two
+independent readings of the typeset paper, and should be treated accordingly.
+
+**Why this is context and not a result.** Each of the following alone would be
+enough to void the comparison:
+
+- **Different architectures.** The paper's classifiers include a fine-tuned
+  BERT, a CNN over embeddings, an MLP, and two commercial platforms (DialogFlow,
+  Rasa). This project's two predictors are a bag-of-words naive Bayes and a
+  bag-of-words softmax regression, both deliberately tiny and CPU-only.
+- **Different preprocessing and features.** The paper's systems bring their own
+  tokenisation, embeddings and sub-word units. This project uses one fixed
+  lower-cased ASCII word tokeniser with no stemming, no stop-word list, no
+  n-grams and no sub-word units, held constant across both families by design.
+- **Different evaluation protocol around out-of-scope queries.** Both of the
+  paper's prediction methods involve out-of-scope data: *oos-train* adds
+  out-of-scope examples as an extra training class, *oos-threshold* applies a
+  confidence threshold. **This project excludes the `oos_*` portions entirely**,
+  neither fitting on them nor scoring them, so its predictors were trained and
+  evaluated in a setting the paper does not report a row for.
+- **Different purpose.** The paper benchmarks classifiers. This project tests
+  whether one runtime abstraction carries a semantic task, and chose its
+  predictors for interface strain rather than for accuracy.
+
+Read only as context: this project's small CPU predictors land in the region of
+the paper's weaker reported benchmark classifiers and well below its strongest,
+which is where a bag of words with no embeddings should be expected to land.
+**No ranking, gap, or "points behind the state of the art" is claimed here,
+because the protocols do not line up.**
+
+#### 4. Overall Step 3 conclusion
+
+The decision gate from `docs/next-steps.md` is: *can the same predictor/runtime
+abstraction used for byte prediction (Steps 1, 2 and 2b) represent a useful
+semantic prediction task without becoming an LLM wrapper?*
+
+**Answer: yes, with the scope of that "yes" stated exactly.** The evidence
+supporting it is abstraction-validity evidence only. The quality numbers above
+play no part in it, and the fact that one family scored higher than the other is
+irrelevant to this conclusion.
+
+What was actually shown:
+
+1. Two predictor families working on genuinely different principles - a
+   generative, single-pass, closed-form, sparse-integer count table, and a
+   discriminative, iteratively optimised, dense real-valued weight matrix with an
+   L2 penalty, a convergence test and a numpy dependency - were both fitted
+   behind the identical `fit(examples, labels)` /
+   `predict(text) -> DecisionResult` shape.
+2. Both reused `tinyai.decision.DecisionResult` unchanged, the same result type
+   the byte-prediction work uses, rather than each getting its own.
+3. Both reused `accuracy`, `macro_f1` and `confidence_summary` unchanged; no
+   metric was reimplemented per family.
+4. The benchmark driver needed **one import and one appended list entry**; its
+   evaluation logic was not touched.
+5. Neither predictor is an LLM wrapper. Both are stdlib or numpy code in this
+   repository, with no network access (enforced by a repository hook), no
+   pre-trained weights and no external API.
+6. Sorting the strain into three tiers: the core contract held without
+   qualification; the six metadata properties held, but two of them carry
+   family-dependent meaning; training diagnostics have no home in the interface
+   at all and had to be measured outside it, twice.
+
+The hedges the evidence actually supports, and no fewer:
+
+- **Two families is two.** This shows the interface is not merely a description
+  of naive Bayes. It does **not** establish that the interface accommodates
+  every future predictor, and it is not offered as such. A third, more
+  structurally distant family - something sequence-aware rather than
+  bag-of-words, or something that predicts incrementally from a partial input -
+  could strain it in ways neither of these two did.
+- **The two families share a feature representation on purpose.** Identical
+  tokeniser, identical bag of word counts, identical train-only vocabulary. That
+  was a deliberate control, so that quality differences would reflect the
+  algorithm; it also means the interface was never asked to carry a different
+  *representation*, only a different *algorithm*. `Representation`, Step 4's
+  other proposed protocol, is therefore untested by Step 3.
+- **The contract that held is wider than `fit`/`predict`**, and two of its six
+  metadata fields are only well-defined per family, in prose.
+- **One tier did strain, and not cosmetically**: the diagnostic that most
+  qualified 3d's headline number - non-convergence, worth 1.60 accuracy points -
+  had nowhere to live in the results file.
+- **Out-of-scope detection was never in scope.** A large part of what CLINC150
+  exists to measure is untouched, so "a useful semantic prediction task" here
+  means 150-way in-scope intent classification and nothing more.
+
+Stated once, separately, and claimed narrowly: on predictor *quality*, softmax
+regression scored higher than naive Bayes on this one dataset under this one
+tokenisation, by 0.0144 accuracy at the locked cap and 0.0304 at the diagnostic
+cap, at 1,657 to 16,899 times the training cost, 5.4 times the model size and a
+numpy dependency. That is a finding about two algorithms. It did not contribute
+to the conclusion above, and it should not be quoted as if it had.
+
+#### 5. Recommendation for what Step 4 should formalise
+
+Step 4 in `docs/next-steps.md` is to "introduce `Predictor` and `Representation`
+protocols only once two predictors exist", which Step 3 has now unblocked. What
+follows is a recommendation about what to formalise, informed by what genuinely
+strained rather than by speculation. It is not an implementation and proposes no
+API surface.
+
+1. **Formalise the tier-1 core first, exactly as it already is.** `fit` and
+   `predict`, returning a result that carries a full normalised distribution
+   over a declared label space. This needs no design work, only writing down.
+   Two independent implementations already satisfy it unmodified, and that is
+   the only part of Step 3 that is strong evidence.
+2. **Formalise the tier-2 metadata separately, as explicitly optional
+   introspection, and require each implementation to define its own ambiguous
+   fields.** The evidence is that a resource-aware runtime wants to ask a fitted
+   predictor how large it is and how many parameters it holds, and that both
+   families could answer. The evidence is *also* that `stored_entries` and a
+   dense-matrix size do not mean one thing across families. Keep them, require
+   the implementation to document what it counts, and do not pretend a single
+   number is comparable across families - the comparison table above needed a
+   footnote for exactly this.
+3. **Treat training diagnostics as an optional capability, and design it only
+   once a third family exists.** This is the one genuine strain, and the honest
+   response to a gap observed in one implementation is to gather more evidence
+   before designing. What Step 3 *can* state concretely is the shape of the
+   need, which is narrower than "expose the loss history": a caller needed to
+   know **whether a fit finished for the reason the implementation considers
+   success, or ran out of its budget**. That question is not specific to
+   gradient descent - any anytime or budget-constrained predictor has it, and
+   Step 2b's escalation work is full of budget-bounded computation - whereas
+   `loss_history` is specific to iterative optimisation. A signal of the first
+   kind would have carried 3d's caveat into the results file automatically. Do
+   not design it from softmax regression alone.
+4. **Do not formalise `Representation` from Step 3 evidence.** Step 3 held the
+   representation fixed across both families by design and therefore produced no
+   evidence about what a `Representation` protocol needs. Steps 1, 2 and 2b
+   (bits, bytes, contexts) are the material for that, and Step 2b's existing
+   "What this implies for the predictor interface" section is the input, not
+   this one.
+5. **Settle what `uncertainty` means before adding it**, as `docs/next-steps.md`
+   already requires. Step 3 adds one relevant observation and no more: both
+   families produce a top-1 confidence that separates correct from incorrect
+   predictions (0.2959 and 0.4513), so a confidence signal is available from
+   both - but the values sit on very different scales, and the convergence check
+   showed the separation *falling* (0.4513 to 0.3843) as the same model was
+   fitted better. Any definition should therefore be a stated formula over the
+   returned distribution, not "whatever the predictor reports", and should not
+   be assumed to improve as a predictor improves.
+
+The cheapest next piece of evidence is a **third predictor family that is
+structurally distant from a bag of words**, before or alongside the interface
+extraction, because Step 4's quality depends entirely on how varied the
+implementations behind it are. Note that Step 3f (Banking77) will not supply
+this: it is a dataset replication and tests generalisation of the *result*, not
+of the *interface*.
+
+#### Caveats and limitations
+
+- **Everything 3c and 3d caveated still applies and is not repeated in full
+  here.** In particular: the `oos_*` portions are excluded entirely, so nothing
+  measures out-of-scope detection; model sizes are in-memory rather than
+  serialised, and 3c's is an approximate sparse figure while 3d's is an exact
+  dense one; peak RSS is process-wide and is an upper bound, not an attribution;
+  only one tokenisation was tried; the calibration signal shows separation, not
+  calibration; 3d fixed four optimiser constants and tuned one, a weaker
+  discipline than 3c's; 3d's L2 grid is coarse and its best value sat at the
+  grid's own edge. See the 3c and 3d Caveats subsections above.
+- **This compares exactly two predictor families on exactly one dataset.** A
+  third, more different family - for example something sequence-aware rather
+  than bag-of-words, or something predicting incrementally from a partial input
+  - might strain the interface in ways neither of these did. The abstraction
+  conclusion is explicitly not a claim about predictors in general.
+- **The published-figures comparison is context, not a benchmark result.**
+  Different architectures, different preprocessing and a different out-of-scope
+  protocol, and the Table 2 figures rest on one fetched rendering of the
+  preprint after an attempted independent extraction from the typeset PDF
+  failed.
+- **The convergence check raised an iteration cap after the fact.** It was
+  raised on a training-objective diagnostic rather than on a test score, and the
+  validation grid was not re-run, but it is still a knob turned after seeing
+  3d's result. The locked figure for the 3d family remains the cap-300 one.
+- **No converged figure for the softmax family exists at any cap tried**, so
+  0.9056 is not "the converged number" either; it is a second, better-trained
+  capped number. A higher cap would probably move it again, by less.
+- **The convergence check varied one thing and left the selection alone**, which
+  means the L2 grid was selected on validation at a 300-iteration cap and then
+  used at a 3,000-iteration cap. Had the grid been re-run at the higher cap, a
+  non-zero L2 might have been selected, since the iteration cap was itself
+  acting as the implicit regulariser (3d's own observation). The diagnostic
+  number therefore uses a tunable chosen under a different training budget, and
+  is not a protocol-clean result for that reason as well.
+- **Timings still have no error bars.** 3d recorded an 18.34 per cent spread in
+  training time between two identical runs. Every training-time figure here, and
+  every cost ratio computed from one, should be read as an order of magnitude
+  rather than a precise cost.
+- **Latency was not measured for the convergence-check refits.** That script
+  times training and scores test once; it does not repeat the driver's cold,
+  warm and batch protocol. Latency rows come from the benchmark run only.
+- **Peak RSS in the convergence check cannot be attributed per configuration**,
+  because both fits ran in one process and the measurement is a monotonic
+  process-wide peak.
