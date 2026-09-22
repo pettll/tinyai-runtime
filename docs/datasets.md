@@ -37,3 +37,40 @@ To force re-download even if the file exists:
 ```bash
 python scripts/fetch_corpus.py --force
 ```
+
+## CLINC150
+
+**Source:** https://raw.githubusercontent.com/clinc/oos-eval/master/data/data_full.json
+
+**Description:** CLINC150 is an intent classification dataset covering 150 in-scope intents across several unrelated domains, plus a dedicated out-of-scope portion. Each example is a short natural-language query paired with an intent label. Selected for the step 3 real decision benchmark; the full selection process and licence comparison against the UCI mirror are recorded in `docs/dataset-shortlist.md`.
+
+**Size:** 2,495,390 bytes (exactly)
+
+**SHA-256:** `36923c3705a59e08fe9c3883d8bc2dd966ef93e22cb78ac41171782a698d56e0`
+
+**Checksum provenance:** the SHA-256 was recorded from the first download (trust on first use), matching a value verified before this script was written. The source is served over HTTPS from GitHub's raw content host, and the checksum is the integrity check on top of that.
+
+**Licence:** CC BY 3.0 Unported, as stated in the `clinc/oos-eval` repository's own `LICENSE` file: https://raw.githubusercontent.com/clinc/oos-eval/master/LICENSE . This is the licence of this exact distribution; the UCI mirror of the same data states CC BY 4.0 instead, and both are recorded (not silently merged) in `docs/dataset-shortlist.md`.
+
+Citation commonly given for this dataset: Larson et al., "An Evaluation Dataset for Intent Classification and Out-of-Scope Prediction", EMNLP-IJCNLP 2019 (citation not independently verified in this session).
+
+**Format:** A single JSON file with six top-level keys. In-scope: `train` (15,000 examples), `val` (3,000), `test` (4,500), covering exactly 150 distinct intent labels with exactly 100 balanced training examples per label. Out-of-scope: `oos_train` (100), `oos_val` (100), `oos_test` (1,000), all labelled `oos`. Each example is a 2-element list `[text, intent_label]`.
+
+**Storage:** The corpus is **never committed** to the repository. `data/clinc150/` is covered by the existing `data/` rule in `.gitignore`.
+
+**How to obtain:** Run the following command from the project root:
+
+```bash
+python scripts/fetch_clinc150.py
+```
+
+This script will:
+- Download `data_full.json` directly to `data/clinc150/data_full.json` (plain JSON, no archive)
+- Verify the file size and SHA-256 hash
+- Skip the download if the file already exists and is valid
+
+To force re-download even if the file exists:
+
+```bash
+python scripts/fetch_clinc150.py --force
+```

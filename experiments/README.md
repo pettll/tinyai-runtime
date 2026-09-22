@@ -162,3 +162,11 @@ table, the lookup accounting and the cheap context signals) live in
 `tinyai.hierarchy` and `tinyai.ngram`, with tests in
 `tests/test_model_resolution.py`; only the driver is here. Conclusions are in
 `docs/research.md`, section "Step 2b: adaptive predictive model resolution".
+
+## Step 3 dataset (no benchmark driver yet)
+
+The CLINC150 dataset for the step 3 real decision benchmark can now be fetched
+(`scripts/fetch_clinc150.py`) and loaded and validated
+(`tinyai.datasets.load_clinc150`), with tests in `tests/test_datasets.py`. No
+benchmark driver exists here yet; that is step 3c onwards, tracked in
+`docs/next-steps.md`.
