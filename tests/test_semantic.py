@@ -2,7 +2,9 @@
 
 Fixtures are tiny and synthetic, built in-file, following the style of
 tests/test_datasets.py: no real data file, plain ``def test_...`` functions,
-no classes.
+no classes. Also covers the step 3d ``BagOfWordsSoftmaxRegression`` predictor,
+which is trained by gradient descent behind the same ``fit``/``predict``
+interface.
 """
 from __future__ import annotations
 
@@ -10,6 +12,7 @@ import pytest
 
 from tinyai import (
     BagOfWordsNaiveBayes,
+    BagOfWordsSoftmaxRegression,
     ConfidenceSummary,
     DecisionResult,
     IntentExample,
@@ -398,3 +401,225 @@ def test_confidence_summary_all_correct_has_no_incorrect_side():
     assert summary.correct == 2
     assert summary.incorrect == 0
     assert summary.separation is None
+
+
+# -- 21, 22: softmax probabilities cover the full label set, sum to 1, positive
+
+
+def test_softmax_probabilities_cover_full_label_set_and_sum_to_one():
+    pytest.importorskip("numpy")
+    labels = ("weather", "food", "travel")
+    model = BagOfWordsSoftmaxRegression().fit(_three_label_examples(), labels)
+    result = model.predict("rain and cloud today")
+    assert set(result.probabilities) == set(labels)
+    # Observed sum is 0.9999999999999999 (floating point), hence approx.
+    assert sum(result.probabilities.values()) == pytest.approx(1.0, abs=1e-12)
+
+
+def test_softmax_probabilities_all_strictly_positive():
+    pytest.importorskip("numpy")
+    labels = ("weather", "food", "travel")
+    model = BagOfWordsSoftmaxRegression().fit(_three_label_examples(), labels)
+    result = model.predict("rain and cloud today")
+    for probability in result.probabilities.values():
+        assert probability > 0.0
+
+
+# -- 23, 24: softmax determinism ---------------------------------------------
+
+
+def test_softmax_fit_predict_is_deterministic_across_instances():
+    pytest.importorskip("numpy")
+    labels = ("weather", "food", "travel")
+    examples = _three_label_examples()
+    model_a = BagOfWordsSoftmaxRegression().fit(examples, labels)
+    model_b = BagOfWordsSoftmaxRegression().fit(examples, labels)
+    result_a = model_a.predict("rain sun flight")
+    result_b = model_b.predict("rain sun flight")
+    assert result_a.choice == result_b.choice
+    assert result_a.probabilities == result_b.probabilities
+    assert model_a.loss_history == model_b.loss_history
+    assert model_a.iterations_run == model_b.iterations_run
+
+
+def test_softmax_predict_is_deterministic_on_repeated_calls():
+    pytest.importorskip("numpy")
+    labels = ("weather", "food", "travel")
+    model = BagOfWordsSoftmaxRegression().fit(_three_label_examples(), labels)
+    first = model.predict("rain sun flight")
+    second = model.predict("rain sun flight")
+    assert first.choice == second.choice
+    assert first.probabilities == second.probabilities
+
+
+# -- 25: softmax predict before fit ------------------------------------------
+
+
+def test_softmax_predict_before_fit_raises():
+    pytest.importorskip("numpy")
+    model = BagOfWordsSoftmaxRegression()
+    with pytest.raises(ValueError, match="fit"):
+        model.predict("hello")
+
+
+# -- 26, 27, 28: softmax actually learns and separates -----------------------
+
+
+def test_softmax_separates_a_trivially_separable_tiny_dataset():
+    pytest.importorskip("numpy")
+    labels = ("weather", "food", "travel")
+    examples = _three_label_examples()
+    model = BagOfWordsSoftmaxRegression().fit(examples, labels)
+    for example in examples:
+        assert model.predict(example.text).choice == example.intent
+    assert model.converged is True
+    assert model.loss_history[-1] < model.loss_history[0]
+
+
+def test_softmax_loss_falls_at_every_step_until_convergence_stops_it():
+    """The objective falls at every step except the one that ends training.
+
+    Heavy-ball momentum gives no per-iteration descent guarantee, so strict
+    monotonicity over the whole history is NOT asserted: it is not a property
+    the optimiser promises. The observed behaviour on this fixture is a strict
+    decrease at every step but the last, where the objective ticks back up by
+    roughly 6e-6 and the convergence test fires precisely because the
+    improvement stopped being positive. That is what is asserted here.
+    """
+    pytest.importorskip("numpy")
+    labels = ("weather", "food", "travel")
+    model = BagOfWordsSoftmaxRegression().fit(_three_label_examples(), labels)
+    history = model.loss_history
+    assert len(history) >= 2
+    # Every step except the final one strictly decreases the objective.
+    for index in range(len(history) - 2):
+        assert history[index + 1] < history[index]
+    # Training stopped on the tolerance test, not on the iteration cap, and the
+    # objective fell by more than two orders of magnitude overall.
+    assert model.converged is True
+    assert history[-1] < history[0] / 100.0
+
+
+def test_softmax_beats_uniform_prior_on_held_in_data():
+    pytest.importorskip("numpy")
+    labels = ("weather", "food", "travel")
+    examples = _three_label_examples()
+    model = BagOfWordsSoftmaxRegression().fit(examples, labels)
+    for example in examples:
+        probability = model.predict(example.text).probabilities[example.intent]
+        assert probability > 1 / 3
+
+
+# -- 29: __init__ rejects bad hyperparameters --------------------------------
+
+
+def test_softmax_init_rejects_bad_hyperparameters():
+    pytest.importorskip("numpy")
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression(l2=-1.0)
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression(learning_rate=0.0)
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression(learning_rate=-1.0)
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression(max_iterations=0)
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression(tolerance=-1.0)
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression(momentum=1.0)
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression(momentum=-0.1)
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression(use_numpy=False)
+
+
+def test_softmax_accepts_zero_l2():
+    pytest.importorskip("numpy")
+    labels = ("weather", "food", "travel")
+    model = BagOfWordsSoftmaxRegression(l2=0.0)
+    model.fit(_three_label_examples(), labels)
+    assert model.is_fitted is True
+
+
+# -- 30: softmax fit raises on bad input --------------------------------------
+
+
+def test_softmax_fit_raises_on_bad_input():
+    pytest.importorskip("numpy")
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression().fit([], ("A", "B"))
+
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression().fit(_examples([("word one", "A")]), ())
+
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression().fit(
+            _examples([("word one", "A"), ("word two", "B")]), ("A", "A")
+        )
+
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression().fit(
+            _examples([("word one", "Z")]), ("A", "B")
+        )
+
+    with pytest.raises(ValueError):
+        BagOfWordsSoftmaxRegression().fit(
+            _examples([("word one", "A"), ("word two", "B")]), ("A", "B", "C")
+        )
+
+
+# -- 31: softmax predict raises on empty / whitespace-only text --------------
+
+
+def test_softmax_predict_raises_on_empty_or_blank_text():
+    pytest.importorskip("numpy")
+    labels = ("weather", "food", "travel")
+    model = BagOfWordsSoftmaxRegression().fit(_three_label_examples(), labels)
+    with pytest.raises(ValueError):
+        model.predict("")
+    with pytest.raises(ValueError):
+        model.predict("   ")
+
+
+# -- 32: softmax introspection before and after fit ---------------------------
+
+
+def test_softmax_introspection_before_and_after_fit():
+    pytest.importorskip("numpy")
+    model = BagOfWordsSoftmaxRegression()
+    assert model.is_fitted is False
+    assert model.size_bytes() == 0
+    assert model.dense_matrix_bytes() == 0
+    assert model.stored_entries == 0
+
+    examples = _examples(
+        [
+            ("rain sun", "weather"),
+            ("sun cloud", "weather"),
+            ("pizza pasta", "food"),
+        ]
+    )
+    model.fit(examples, ("weather", "food"))
+
+    # distinct tokens across all training texts: rain, sun, cloud, pizza, pasta
+    assert model.is_fitted is True
+    assert model.labels == ("weather", "food")
+    assert model.vocabulary_size == 5
+    assert model.training_examples == 3
+    assert model.dense_parameter_count == 5 * 2
+    assert model.stored_entries == 5 * 2 + 2
+    assert model.dense_matrix_bytes() == 5 * 2 * 8
+    assert model.size_bytes() > model.dense_matrix_bytes()
+
+
+# -- 33: softmax uses the same tokeniser as naive Bayes -----------------------
+
+
+def test_softmax_uses_the_same_tokeniser_as_naive_bayes():
+    pytest.importorskip("numpy")
+    labels = ("weather", "food", "travel")
+    examples = _three_label_examples()
+    softmax_model = BagOfWordsSoftmaxRegression().fit(examples, labels)
+    naive_bayes_model = BagOfWordsNaiveBayes().fit(examples, labels)
+    assert softmax_model.vocabulary_size == naive_bayes_model.vocabulary_size
+    assert softmax_model.labels == naive_bayes_model.labels

@@ -1112,3 +1112,342 @@ over the same tokens, or a small learned classifier), so that the interface is
 put under real strain rather than being handed a second variant of the same
 thing. Look up and cite published CLINC150 accuracy figures in 3e so the
 quality number has an external reference point.
+
+### Step 3d: a second predictor family
+
+#### Question
+
+Does the `fit(examples, labels)` / `predict(text) -> DecisionResult` interface,
+built in 3c around a naive Bayes count table, hold **unmodified** for a second
+predictor family working on a genuinely different principle? 3c's conclusion
+said plainly that one family behind an interface proves only that the interface
+can describe that one family. This section adds the second family and reports
+its standalone numbers. It does not compare the two.
+
+#### Novelty, stated plainly
+
+The second family is multinomial (softmax) logistic regression over a bag of
+word counts, trained by gradient descent. This is an established technique,
+decades old, and this project claims no novelty for it whatsoever. It is a
+baseline and a building block, exactly as naive Bayes was in 3c. The research
+question is the interface, not the algorithm.
+
+#### Why this family, and not another count model
+
+The design constraint from 3c was that the second family must be structurally
+different from a count table, so that the interface is put under real strain
+rather than handed a second variant of the same thing. Softmax regression was
+chosen because almost everything about it is a different shape from naive
+Bayes, while the *feature representation is held identical*:
+
+| Axis | 3c naive Bayes | 3d softmax regression |
+| --- | --- | --- |
+| Training | one counting pass, closed form | iterative full-batch gradient descent |
+| Objective | none (counts are the estimate) | regularised cross-entropy, minimised |
+| Stopping | not applicable | convergence tolerance or iteration cap |
+| Model type | generative, estimates `P(w given c)` | discriminative, never estimates `P(w given c)` |
+| Stored state | sparse integer `(word, label)` counts | dense real-valued `vocabulary x labels` matrix plus an intercept |
+| Tunable | smoothing alpha (a prior strength) | L2 penalty (a weight-norm penalty) |
+| Failure modes | over-smoothing | non-convergence, step size, divergence |
+| Dependencies | stdlib only | requires numpy |
+
+A nearest-centroid model was the other candidate allowed by 3c's
+recommendation. It was rejected because it has no training loop at all: it is
+another single pass that summarises the same counts, so it would have exercised
+the interface less, not more. The whole point of 3d is the strain.
+
+#### Setup
+
+Dataset, split, licence, hardware and the exclusion of the `oos_*` portions are
+exactly as in 3c and are not repeated here; see the 3c Setup above. The same
+`data_full.json`, the same official 15,000 / 3,000 / 4,500 split over 150
+in-scope intents, the same scope limit (out-of-scope detection is not measured).
+
+**Feature representation is deliberately identical to 3c.** The same
+`tinyai.semantic.tokenise`, the same bag of word counts, the same vocabulary
+built from **train only** in first-seen order with no pruning and no minimum
+document frequency, and the same treatment of out-of-vocabulary tokens at
+prediction time (skipped). No TF-IDF, no n-grams, no sub-word units, no
+stop-word list, no row normalisation. This is a deliberate constraint so that
+3e can attribute any quality difference to the algorithm rather than to the
+tokenisation. A test (`test_softmax_uses_the_same_tokeniser_as_naive_bayes`)
+asserts the two families derive the same vocabulary from the same data, so the
+constraint is checked rather than assumed.
+
+**Dependency, stated plainly.** Unlike the 3c baseline, this family **requires
+numpy** and has no pure-Python reference path. numpy remains an optional
+dependency (the `experiments` extra), never a core one, so this is an
+experiments-only predictor. It raises a clear error when numpy is missing or
+when `use_numpy=False` is requested, rather than silently degrading. This is a
+real asymmetry between the two families and 3e should account for it.
+
+#### Method
+
+Model. `scores(x) = W^T x + b`, `P(c | x) = softmax(scores(x))`, with `W` of
+shape `(vocabulary, labels)` and `b` one intercept per label. The objective
+minimised is the mean cross-entropy over training examples plus
+`(l2 / 2)` times the sum of squared entries of `W`; the intercept is not
+regularised, which is the ordinary convention.
+
+Training procedure, and why it is deterministic. There is no randomness in this
+predictor at all:
+
+- `W` and `b` are initialised to **zeros**, not to random values;
+- training is **full batch**, so there is no shuffling and no mini-batch order;
+- the step size, the momentum coefficient and the iteration cap are fixed
+  constants;
+- the stopping rule is a deterministic test on the objective: stop when the
+  objective's improvement falls below `tolerance` times the previous objective,
+  or when the iteration cap is reached.
+
+No seed is consumed anywhere, so there is no seed to record for this family.
+The only remaining source of run-to-run variation is floating-point summation
+order inside BLAS, which was checked empirically by an identical rerun rather
+than assumed away (see Reproducibility below).
+
+Constants fixed on training loss only. Learning rate 2.0, momentum 0.9,
+iteration cap 300, tolerance 1e-7. These were chosen in a short pilot that
+looked **only at the training objective** on the train split, never at
+validation or test accuracy, under a single criterion: that the objective fall
+monotonically. Momentum is not cosmetic: in the pilot, 300 full-batch gradient
+steps without momentum reached a training loss of 2.2559, against 0.2626 with
+momentum at the same step count. Reporting this plainly because fixing four
+constants and tuning one is a weaker discipline than tuning all five, and the
+reader should be able to see exactly where the line was drawn.
+
+Selection discipline, unchanged from 3c. Weights fitted on **train only**. The
+single tunable, the L2 strength, selected on **validation only**, over the grid
+{0, 1e-6, 1e-5, 1e-4, 1e-3}, by highest validation accuracy with ties broken
+towards the smaller value (the driver's existing rule, unchanged). The choice
+was then locked and **test was scored once**.
+
+Metric definitions are 3c's, reused rather than redefined: `accuracy`,
+`macro_f1` and `confidence_summary` are the same functions from
+`tinyai.semantic`, not reimplemented for this family.
+
+#### Results
+
+Raw results: `results/semantic_benchmark-20260922T095455Z.json` (headline run),
+written by the existing driver, which covers both families in one file.
+Command: `python experiments/semantic_benchmark.py`. Hardware and runtime as
+recorded in that file: Apple M3, 8 cores, 17,179,869,184 bytes RAM,
+macOS-26.6-arm64, Python 3.14.3, numpy 2.5.3, git commit `e71b7d7`.
+
+Validation, used for selection only (3,000 examples):
+
+| L2 | validation accuracy | validation macro-F1 |
+| --- | --- | --- |
+| **0** | **0.8793** | **0.8794** |
+| 1e-6 | 0.8793 | 0.8794 |
+| 1e-5 | 0.8783 | 0.8785 |
+| 1e-4 | 0.8770 | 0.8773 |
+| 1e-3 | 0.8250 | 0.8241 |
+
+Selected: **L2 = 0**, that is, no explicit regularisation. L2 = 0 and L2 = 1e-6
+tie to the precision stored (both 0.8793333333333333 accuracy and
+0.8794207756889999 macro-F1), and the driver's existing tie-break towards the
+smaller value picked 0. Observation worth flagging: the explicit regulariser
+did not earn its place on this dataset. The iteration cap is itself an implicit
+regulariser (early stopping), so "no L2" does not mean "unregularised
+training"; it means the penalty term added nothing on top of the cap.
+
+Quality, with the locked L2 (test scored once, 4,500 examples):
+
+| Split | Examples | Accuracy | Macro-F1 |
+| --- | --- | --- | --- |
+| Train | 15,000 | 0.9779 | 0.9779 |
+| Validation | 3,000 | 0.8793 | 0.8794 |
+| **Test** | **4,500** | **0.8896** | **0.8893** |
+| Random baseline (1/150) | 4,500 | 0.0067 | not computed |
+| Majority class (`accept_reservations`, chosen on train) | 4,500 | 0.0067 | 0.0001 |
+
+Test accuracy to full stored precision is 0.8895555555555555 and macro-F1
+0.8893169830917956. The train-to-test gap is 8.83 percentage points.
+
+Resources:
+
+| Metric | Value |
+| --- | --- |
+| Training time (fit on 15,000 examples) | 49.2923 s |
+| Model size, dense state | 6,417,158 bytes (6.12 MiB) |
+| Dense weight matrix alone | 6,066,000 bytes (5.78 MiB) |
+| Vocabulary | 5,055 words |
+| Stored parameters (5,055 x 150 weights + 150 intercepts) | 758,400 |
+| Dense parameter count (5,055 x 150) | 758,250 |
+| Peak RSS, whole process, after this family | 935,116,800 bytes (891.8 MiB) |
+| Cold inference (first call after fit) | 312.54 us/query |
+| Warm inference (mean of 500 single calls) | 43.24 us/query |
+| Batch (4,500 queries back to back) | 42.48 us/query, 23,539 queries/s |
+
+**The training time is 49.29 s and is reported here without minimising it.** It
+is roughly three orders of magnitude more than the 3c baseline's fit, which is
+the expected consequence of replacing one counting pass with hundreds of
+full-batch gradient steps over a dense 15,000 x 5,055 design matrix. It is a
+real cost of this family, not a measurement artefact. The peak RSS figure is
+likewise inflated by that dense training matrix, which is a **training-time**
+cost: inference touches only the weight matrix.
+
+Model size is reported honestly as a **dense** structure, unlike 3c's sparse
+count state. Nothing is omitted as zero, because gradient descent leaves
+essentially every weight non-zero, so 758,250 weights plus 150 intercepts are
+all genuinely stored. The 6,066,000-byte figure for the weight matrix is exact
+(`ndarray.nbytes`) rather than approximate.
+
+Calibration signal (test):
+
+| Group | Mean top-1 probability |
+| --- | --- |
+| Correct | 0.8393 |
+| Incorrect | 0.3880 |
+| Separation | 0.4513 |
+
+Training diagnostics. The driver's per-family record has no slot for these, so
+they were measured separately (`BagOfWordsSoftmaxRegression.iterations_run`,
+`.converged` and `.loss_history` on a fit over the same train split):
+
+| L2 | Iterations run | Converged | First objective | Final objective |
+| --- | --- | --- | --- | --- |
+| **0** | **300** | **no (hit the cap)** | 5.0106 | 0.2006 |
+| 1e-6 | 300 | no (hit the cap) | 5.0106 | 0.2070 |
+| 1e-5 | 300 | no (hit the cap) | 5.0106 | 0.2626 |
+| 1e-4 | 300 | no (hit the cap) | 5.0106 | 0.6775 |
+| 1e-3 | 210 | yes | 5.0106 | 2.2357 |
+
+**At the selected L2 = 0, training did not converge: it stopped on the
+300-iteration cap with the objective still falling.** This is stated plainly
+because it materially qualifies every number above. The reported accuracy is
+the accuracy of a deliberately capped optimisation, not of a converged softmax
+regression, and a higher cap would very likely have changed it. The objective
+fell monotonically at every step on the full training split for all five L2
+values, so there is no sign of divergence or of too large a step size; the run
+was simply stopped early. Only the strongest penalty (1e-3) converged, and it
+converged to a much worse objective and the worst validation accuracy.
+
+Reproducibility. An identical-configuration rerun
+(`results/semantic_benchmark-20260922T100209Z.json`) reproduced the selected L2,
+the vocabulary size, the stored-parameter counts, the model size, the dense
+matrix size, and **every** accuracy, macro-F1 and confidence value on all three
+splits and all five grid points **bit-for-bit identically**. This was verified
+by a field-by-field programmatic diff: 32 non-timing values checked,
+0 differences. The BLAS summation-order risk flagged in the Method did not
+materialise on this machine. Timings did vary, and by more than in 3c: training
+time differed by 18.34 per cent (49.29 s against 58.33 s) and batch throughput
+by 27.26 per cent, while warm per-query latency differed by only 0.35 per cent.
+The large training-time spread is worth noting as a measurement caveat in its
+own right.
+
+For reference only, and explicitly **not** a comparison, 3c's naive Bayes
+numbers from the same run: test accuracy 0.8751, macro-F1 0.8742, training
+0.0297 s, model size 1,183,174 bytes, warm latency 45.58 us/query, confidence
+separation 0.2959. Which family is preferable, on which axis, and at what cost,
+is Step 3e's question and is not answered here.
+
+#### What the interface actually required
+
+This is the part 3d exists to answer, and it is reported before the quality
+numbers because it is the research question.
+
+`tinyai.decision.DecisionResult` was reused unchanged, for the second time. The
+150-entry probability distribution summing to 1 fell out of the softmax
+directly, as it fell out of the naive Bayes posterior, so no result type, no
+normalisation helper and no adapter was added. `accuracy`, `macro_f1` and
+`confidence_summary` were reused unmodified. `tinyai.semantic.tokenise` was
+reused unmodified.
+
+The driver changed by **one import line and one appended `Family` entry**. Its
+evaluation logic - `evaluate_family`, `score_split`, `measure_latency`,
+`reference_baselines`, the selection argmax, the JSON payload construction -
+was not touched at all. Two metadata strings were corrected because they would
+otherwise have asserted in the raw results file that 3d had not been attempted,
+which was no longer true; those are string constants in the output record, not
+logic. That is the whole diff.
+
+Two honest qualifications, because "the interface held" is the claim most worth
+attacking:
+
+- **The interface is wider than `fit`/`predict`.** The driver also reads
+  `training_examples`, `vocabulary_size`, `stored_entries`,
+  `dense_parameter_count`, `size_bytes()` and `dense_matrix_bytes()` off the
+  predictor. The second family had to supply all six. They were supplyable, and
+  two of them (`stored_entries`, `dense_matrix_bytes`) mean something
+  materially different for a dense weight matrix than for a sparse count table,
+  which is recorded in the class docstring and in the Results table rather than
+  papered over. So the abstraction that actually held is "a fitted predictor
+  that can describe its own size and parameter count", which is a larger
+  contract than `fit`/`predict` alone. 3e should judge whether that larger
+  contract is the right one.
+- **The interface has no slot for family-specific training diagnostics.**
+  Softmax regression has an iteration count, a convergence flag and a loss
+  history; naive Bayes has none of these, and the driver's per-family record has
+  nowhere to put them. They were therefore measured in a separate one-off script
+  and are reported below, and the driver was deliberately **not** extended to
+  carry them. This is the one place the interface showed strain. It is recorded
+  as an open question for 3e rather than fixed here.
+
+#### Caveats and limitations
+
+- **Everything 3c caveated still applies**: `oos_*` excluded entirely, so
+  nothing here measures out-of-scope detection; model size is an in-memory
+  measurement, not a serialised size; peak RSS is process-wide and includes the
+  interpreter, numpy and the loaded dataset, so it is an upper bound rather than
+  an attribution; timings have no error bars; the calibration signal is mean
+  confidence on correct against incorrect, which shows separation and not
+  calibration; only one tokenisation was tried.
+- **Four constants were fixed, one was tuned.** Learning rate, momentum,
+  iteration cap and tolerance were fixed from a train-loss-only pilot; only the
+  L2 strength went through the validation grid. A fuller study would tune the
+  optimiser too. This is a weaker discipline than 3c's, where the single
+  tunable *was* the whole model, and it is stated rather than hidden.
+- **The L2 grid is coarse** (five points, decade-spaced) and was not refined
+  around the optimum, and the grid's best value sat at its own edge (L2 = 0),
+  which usually means the grid should have been extended rather than trusted.
+  Here it cannot be extended downwards, since 0 is no penalty at all, but that
+  is a sign the penalty was the wrong tunable to spend the budget on.
+- **Training did not converge at the selected L2.** It stopped on the
+  300-iteration cap with the objective still falling. Every quality number for
+  this family is therefore a capped-optimisation number. The cap was fixed in
+  advance on training loss only and was not raised after seeing the result,
+  which keeps the discipline intact but leaves the family under-trained.
+- **Training time varied by 18.34 per cent between two identical runs**, a much
+  wider spread than the 3.3 per cent seen in 3c, so the 49.29 s figure should be
+  read as an order of magnitude rather than a precise cost.
+- **The stopping rule keeps the last weights, not the best ones.** When
+  training stops because momentum has overshot and the objective ticked up, the
+  weights retained are the post-overshoot ones rather than the previous, very
+  slightly better iterate. On the tiny test fixture the difference in the
+  objective is about 6e-6. No best-iterate checkpointing was implemented; this
+  is a deliberate simplification, stated rather than hidden.
+- **This family requires numpy**, unlike the 3c baseline, so the two families
+  are not equally deployable. 3e must account for this rather than comparing
+  quality alone.
+- **The two families' `model_size_bytes` are not like for like.** 3c's figure
+  measures a sparse structure approximately, with `sys.getsizeof`; this one is a
+  genuinely dense array whose size is exact. Both are stated; neither should be
+  quoted as a clean comparison without saying which is which.
+- **Peak RSS here includes a dense training design matrix** materialised over
+  the whole training split. That is a training-time cost, not an inference-time
+  one, and the two should not be conflated.
+- **The test split was scored once**, as designed; train and validation scores
+  are reported alongside it but were computed with the already locked L2 and
+  influenced no choice.
+
+#### Conclusion: the interface held, and the comparison is still not done
+
+A structurally different second predictor family - discriminatively trained,
+iteratively optimised, densely parameterised, numpy-dependent - was fitted
+behind the identical `fit(examples, labels)` /
+`predict(text) -> DecisionResult` shape. `DecisionResult` was reused unchanged,
+the metric functions were reused unchanged, the tokeniser was reused unchanged,
+and the benchmark driver's evaluation logic did not change: the family was one
+import and one appended list entry. On that evidence the Step 3 interface is an
+abstraction over more than one algorithm, with the two qualifications recorded
+above (the contract is wider than `fit`/`predict`, and it has no slot for
+training diagnostics).
+
+**The cross-family comparison is deliberately not written here.** Which family
+is better, on which axis, at what resource cost; how either compares to
+published CLINC150 figures; and the overall Step 3 conclusion about whether the
+predictor abstraction generalises from `P(next byte | context)` to
+`P(intent | text)` are all **Step 3e**, and are **PENDING**. This section
+juxtaposes its own numbers with 3c's for convenience only and draws no
+conclusion from the juxtaposition. As 3c deferred to 3d, 3d defers to 3e.

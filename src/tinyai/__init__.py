@@ -5,6 +5,7 @@ from .ngram import ConditionalCounts, EvaluationResult, NGramModel
 from .representations import BitRepresentation, ByteRepresentation
 from .semantic import (
     BagOfWordsNaiveBayes,
+    BagOfWordsSoftmaxRegression,
     ConfidenceSummary,
     accuracy,
     confidence_summary,
@@ -19,6 +20,7 @@ __all__ = [
     "DecisionModel",
     "DecisionResult",
     "BagOfWordsNaiveBayes",
+    "BagOfWordsSoftmaxRegression",
     "ConfidenceSummary",
     "accuracy",
     "confidence_summary",

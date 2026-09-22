@@ -5,9 +5,9 @@ byte prediction in steps 1, 2 and 2b carry a semantic prediction task -
 P(intent | text) over the 150 CLINC150 intents - with a deliberately small,
 CPU-oriented implementation behind it rather than an LLM?
 
-Step 3c evaluates the **first** predictor family only. Step 3d adds a second
-family behind the identical interface and step 3e compares them; neither is
-attempted here.
+Step 3c added the **first** predictor family; step 3d appends a **second**,
+structurally different family behind the identical interface. Step 3e compares
+them, and is not attempted here.
 
 Novelty, stated plainly: multinomial naive Bayes over a bag of words with
 additive smoothing is an established technique and nothing here claims it as
@@ -47,6 +47,7 @@ from tinyai.decision import DecisionResult  # noqa: E402
 from tinyai.metrics import Timer, peak_rss_bytes, runtime_info  # noqa: E402
 from tinyai.semantic import (  # noqa: E402
     BagOfWordsNaiveBayes,
+    BagOfWordsSoftmaxRegression,
     accuracy,
     confidence_summary,
     macro_f1,
@@ -98,6 +99,20 @@ def families(alpha_grid: tuple[float, ...], use_numpy: bool) -> list[Family]:
             factory=lambda alpha: BagOfWordsNaiveBayes(
                 alpha=alpha, use_numpy=use_numpy
             ),
+        ),
+        Family(
+            name="bag_of_words_softmax_regression",
+            description=(
+                "Multinomial (softmax) logistic regression over the same "
+                "lower-cased word counts, trained from zero-initialised weights "
+                "by full-batch gradient descent with heavy-ball momentum. "
+                "Established technique, used as a structurally different second "
+                "family. Requires numpy and ignores --no-numpy: it has no "
+                "pure-Python path."
+            ),
+            hyperparameter="l2",
+            grid=(0.0, 1e-6, 1e-5, 1e-4, 1e-3),
+            factory=lambda l2: BagOfWordsSoftmaxRegression(l2=l2),
         ),
     ]
 
@@ -348,7 +363,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     payload = {
         "experiment": "semantic_benchmark",
-        "step": "3c",
+        "step": "3d",
         "utc_timestamp": datetime.now(timezone.utc).isoformat(),
         "dataset": {
             "name": "CLINC150",
@@ -379,8 +394,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         "baselines": reference_baselines(splits.train, splits.test, splits.labels),
         "families": records,
         "pending": (
-            "step 3d (a second predictor family behind the same interface) and "
-            "step 3e (the comparison) are not attempted in this run"
+            "step 3e (the cross-family comparison and the overall step 3 "
+            "conclusion) is not attempted in this run"
         ),
         "final_peak_rss_bytes": peak_rss_bytes(),
     }

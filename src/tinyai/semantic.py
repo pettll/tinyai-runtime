@@ -1,12 +1,24 @@
 """Semantic (intent) predictors behind one small, explicit interface.
 
-Step 3c of the project. The research question is **not** the algorithm: a
-multinomial naive Bayes bag-of-words classifier with additive (Lidstone)
-smoothing is an established technique, older than this project by decades, and
-nothing here claims novelty for it. What is under test is whether the same
-``predict`` shape used for byte prediction in Steps 1, 2 and 2b can also carry a
-semantic prediction task, so that a second predictor family can later be swapped
-in behind it without the benchmark driver changing.
+Steps 3c and 3d of the project. The research question is **not** the algorithm.
+Both families here are established techniques, older than this project by
+decades, and nothing in this module claims novelty for either of them:
+
+- ``BagOfWordsNaiveBayes`` (Step 3c): multinomial naive Bayes over word counts
+  with additive (Lidstone) smoothing. Generative, one counting pass, sparse
+  integer state, one smoothing constant.
+- ``BagOfWordsSoftmaxRegression`` (Step 3d): multinomial (softmax) logistic
+  regression over the *same* word counts, trained discriminatively by
+  full-batch gradient descent. Iterative optimisation, a convergence test,
+  dense real-valued weights, an L2 penalty.
+
+They share the feature representation (``tokenise``, a bag of word counts, a
+train-only vocabulary) precisely so that any quality difference between them
+reflects the algorithm rather than the tokenisation. They share nothing else.
+What is under test is whether the same ``predict`` shape used for byte
+prediction in Steps 1, 2 and 2b carries a semantic prediction task, and whether
+it survives a second predictor family working on a genuinely different
+principle without the benchmark driver changing.
 
 The interface is deliberately narrow:
 
@@ -338,6 +350,384 @@ class BagOfWordsNaiveBayes:
             raise ValueError(
                 "predictor has not been fitted; call fit(examples, labels) first"
             )
+
+
+class BagOfWordsSoftmaxRegression:
+    """Multinomial logistic regression over the same word counts, trained by
+    full-batch gradient descent.
+
+    Step 3d's second predictor family. Established technique, stated plainly:
+    softmax (multinomial logistic) regression is decades old and nothing here
+    claims novelty for it. What is under test is whether the
+    ``fit(examples, labels)`` / ``predict(text) -> DecisionResult`` interface
+    built in 3c around a *generative count table* also carries a
+    *discriminatively trained, iteratively optimised* model without changing.
+
+    Why this family rather than a second count model. ``BagOfWordsNaiveBayes``
+    estimates ``P(w | c)`` by counting, in a single pass, with one closed-form
+    smoothing constant. This class never estimates ``P(w | c)`` at all. It holds
+    a dense weight matrix and an intercept, and moves them down the gradient of
+    a regularised cross-entropy objective over many passes, stopping on a
+    convergence test. The training loop, the stored state (dense real-valued
+    weights rather than sparse integer counts), the tunable (an L2 penalty
+    rather than a smoothing constant) and the failure modes (non-convergence,
+    step size) are all a different shape. That difference is the point: it is
+    what puts the interface under real strain.
+
+    Feature representation is deliberately **identical** to the naive Bayes
+    baseline: ``tokenise`` unchanged, a bag of word counts, vocabulary built
+    from the training split only, out-of-vocabulary tokens at prediction time
+    skipped. No TF-IDF, no n-grams, no sub-word units, no row normalisation. Any
+    quality difference between the two families therefore reflects the
+    algorithm, not the tokenisation.
+
+    Model::
+
+        scores(x) = W^T x + b                 W is (vocabulary, labels)
+        P(c | x)  = softmax(scores(x))_c
+
+    Objective, minimised over ``W`` and ``b``::
+
+        J = mean over training examples of -log P(true label | x)
+            + (l2 / 2) * sum of squared entries of W
+
+    The intercept ``b`` is not regularised, which is the ordinary convention.
+    The gradients are ``(1/n) X^T (P - Y) + l2 * W`` and ``(1/n) sum(P - Y)``.
+
+    Determinism. There is no randomness anywhere in this class:
+
+    - ``W`` and ``b`` are initialised to **zeros**, not to random values;
+    - training is **full batch**, so there is no shuffling and no mini-batch
+      order to depend on;
+    - the step size, the momentum coefficient and the iteration cap are fixed
+      constants, not sampled;
+    - the stopping rule is a deterministic test on the objective.
+
+    No seed is needed because nothing consumes one. The remaining source of
+    run-to-run variation is floating-point summation order inside BLAS, which
+    `experiments/semantic_benchmark.py` reruns check empirically rather than
+    assuming away.
+
+    Heavy-ball momentum is used (``momentum``, default 0.9). It is a fixed
+    constant chosen once against **training loss only**, never against
+    validation or test accuracy; the single tunable selected on validation is
+    ``l2``. Momentum means the objective is not guaranteed to fall at every
+    single iteration, so ``loss_history`` is exposed and tested for an overall
+    decrease and for convergence, not for strict monotonicity.
+
+    The stopping rule therefore tests for **non-improvement**, not for a small
+    improvement: training stops when ``previous_loss - loss`` falls to or below
+    ``tolerance * max(abs(previous_loss), 1.0)``, which includes the case where
+    momentum has overshot and the objective has ticked back up. On a tiny
+    separable fixture this is exactly what ends training, and
+    ``tests/test_semantic.py`` asserts that behaviour rather than a monotonicity
+    the optimiser does not promise.
+
+    Dependency. Unlike ``BagOfWordsNaiveBayes``, this family **requires numpy**
+    and has no pure-Python path. numpy is in the optional ``experiments``
+    extra, never a core dependency, so this predictor is an experiments-only
+    predictor and says so by raising a clear error when numpy is missing.
+
+    Ties in the top-1 choice are broken towards the lexicographically smallest
+    label, matching ``BagOfWordsNaiveBayes``.
+    """
+
+    def __init__(
+        self,
+        *,
+        l2: float = 1e-5,
+        learning_rate: float = 2.0,
+        max_iterations: int = 300,
+        tolerance: float = 1e-7,
+        momentum: float = 0.9,
+        use_numpy: bool = True,
+    ) -> None:
+        if l2 < 0.0:
+            raise ValueError("l2 must be >= 0 (0 means no regularisation)")
+        if learning_rate <= 0.0:
+            raise ValueError("learning_rate must be > 0")
+        if max_iterations < 1:
+            raise ValueError("max_iterations must be >= 1")
+        if tolerance < 0.0:
+            raise ValueError("tolerance must be >= 0")
+        if not 0.0 <= momentum < 1.0:
+            raise ValueError("momentum must be in [0, 1)")
+        if not use_numpy:
+            raise ValueError(
+                "BagOfWordsSoftmaxRegression has no pure-Python path; it requires "
+                "numpy (the optional 'experiments' extra). Use "
+                "BagOfWordsNaiveBayes for a stdlib-only predictor."
+            )
+        if _numpy() is None:
+            raise ValueError(
+                "BagOfWordsSoftmaxRegression requires numpy, which is not "
+                "importable; install the optional 'experiments' extra"
+            )
+        self.l2 = l2
+        self.learning_rate = learning_rate
+        self.max_iterations = max_iterations
+        self.tolerance = tolerance
+        self.momentum = momentum
+        self.use_numpy = True
+        self._fitted = False
+        self._labels: tuple[str, ...] = ()
+        self._vocabulary: dict[str, int] = {}
+        self._weights: Any = None  # (vocabulary, labels) float64
+        self._intercept: Any = None  # (labels,) float64
+        self._training_examples = 0
+        self._loss_history: tuple[float, ...] = ()
+        self._converged = False
+
+    # -- introspection ------------------------------------------------------
+
+    @property
+    def is_fitted(self) -> bool:
+        return self._fitted
+
+    @property
+    def labels(self) -> tuple[str, ...]:
+        return self._labels
+
+    @property
+    def vocabulary_size(self) -> int:
+        return len(self._vocabulary)
+
+    @property
+    def training_examples(self) -> int:
+        return self._training_examples
+
+    @property
+    def loss_history(self) -> tuple[float, ...]:
+        """Objective value at the start of every gradient step actually taken."""
+        return self._loss_history
+
+    @property
+    def iterations_run(self) -> int:
+        """Gradient steps actually taken, at most ``max_iterations``."""
+        return len(self._loss_history)
+
+    @property
+    def converged(self) -> bool:
+        """True when training stopped on the tolerance test, not on the cap."""
+        return self._converged
+
+    @property
+    def stored_entries(self) -> int:
+        """Every stored parameter, because this model is dense.
+
+        Reported so the field means the same thing as it does for
+        ``BagOfWordsNaiveBayes`` (parameters the model actually stores), while
+        being honest that nothing here is sparse: it is
+        ``vocabulary x labels`` weights plus one intercept per label, with no
+        zero entries omitted, because gradient descent makes essentially every
+        weight non-zero.
+        """
+        if not self._fitted:
+            return 0
+        return int(self._weights.size + self._intercept.size)
+
+    @property
+    def dense_parameter_count(self) -> int:
+        """``vocabulary size x labels``, the same definition 3c used."""
+        return len(self._vocabulary) * len(self._labels)
+
+    def size_bytes(self) -> int:
+        """Bytes of stored state: the dense weight matrix, intercept and vocabulary.
+
+        Unlike the naive Bayes figure, which measures a *sparse* structure, this
+        is a genuinely dense array and its size is exact (``ndarray.nbytes``)
+        rather than approximate. The vocabulary strings and dict are added with
+        ``sys.getsizeof``, the same way 3c measured them, so the two families'
+        numbers are built from comparable parts. It is an in-memory
+        measurement, not a serialised size.
+        """
+        if not self._fitted:
+            return 0
+        total = int(self._weights.nbytes) + int(self._intercept.nbytes)
+        total += sys.getsizeof(self._vocabulary)
+        total += sum(sys.getsizeof(word) for word in self._vocabulary)
+        total += sum(sys.getsizeof(label) for label in self._labels)
+        return total
+
+    def dense_matrix_bytes(self) -> int:
+        """Bytes of the dense weight matrix alone, 0 if not fitted."""
+        if self._weights is None:
+            return 0
+        return int(self._weights.nbytes)
+
+    # -- fitting ------------------------------------------------------------
+
+    def fit(
+        self, examples: Sequence[IntentExample], labels: Sequence[str]
+    ) -> "BagOfWordsSoftmaxRegression":
+        """Fit the weight matrix by full-batch gradient descent on train data.
+
+        Raises ``ValueError`` on exactly the same input problems as
+        ``BagOfWordsNaiveBayes.fit``: empty ``examples``, empty or duplicated
+        ``labels``, an example whose label is outside the declared label space,
+        or a declared label with no training example. The last one is refused
+        for a slightly different reason than in naive Bayes (there is no
+        empirical prior here), but the outcome is the same: a label the model
+        has never seen a positive example of would be reported in the
+        distribution while being effectively unreachable, so it is refused
+        rather than smoothed into existence.
+        """
+        np = _numpy()
+        if not labels:
+            raise ValueError("labels must not be empty")
+        if len(set(labels)) != len(labels):
+            raise ValueError("labels must be unique")
+        if not examples:
+            raise ValueError("cannot fit on an empty training set")
+
+        ordered_labels = tuple(labels)
+        label_index = {label: index for index, label in enumerate(ordered_labels)}
+        vocabulary: dict[str, int] = {}
+        # Same vocabulary construction as BagOfWordsNaiveBayes: train only, in
+        # first-seen order, no pruning, no minimum document frequency.
+        rows: list[dict[int, int]] = []
+        targets: list[int] = []
+        label_documents = [0] * len(ordered_labels)
+        for example in examples:
+            index = label_index.get(example.intent)
+            if index is None:
+                raise ValueError(
+                    f"training example has label {example.intent!r}, which is not "
+                    f"in the declared label space"
+                )
+            label_documents[index] += 1
+            counts: dict[int, int] = {}
+            for token in tokenise(example.text):
+                word_index = vocabulary.get(token)
+                if word_index is None:
+                    word_index = len(vocabulary)
+                    vocabulary[token] = word_index
+                counts[word_index] = counts.get(word_index, 0) + 1
+            rows.append(counts)
+            targets.append(index)
+
+        empty = [
+            label
+            for label, documents in zip(ordered_labels, label_documents)
+            if documents == 0
+        ]
+        if empty:
+            raise ValueError(
+                f"these labels have no training example: {sorted(empty)}; "
+                f"fit refuses a label it could never predict"
+            )
+
+        example_count = len(rows)
+        label_count = len(ordered_labels)
+        vocabulary_size = max(len(vocabulary), 1)
+
+        design = np.zeros((example_count, vocabulary_size), dtype=np.float64)
+        for row_index, counts in enumerate(rows):
+            for word_index, count in counts.items():
+                design[row_index, word_index] = float(count)
+        target_index = np.asarray(targets, dtype=np.int64)
+        one_hot = np.zeros((example_count, label_count), dtype=np.float64)
+        one_hot[np.arange(example_count), target_index] = 1.0
+
+        weights = np.zeros((vocabulary_size, label_count), dtype=np.float64)
+        intercept = np.zeros(label_count, dtype=np.float64)
+        weight_velocity = np.zeros_like(weights)
+        intercept_velocity = np.zeros_like(intercept)
+
+        history: list[float] = []
+        previous_loss: float | None = None
+        converged = False
+        for _ in range(self.max_iterations):
+            probabilities = _stable_softmax_rows(np, design @ weights + intercept)
+            loss = float(
+                -np.log(
+                    np.maximum(
+                        probabilities[np.arange(example_count), target_index],
+                        _LOG_FLOOR,
+                    )
+                ).mean()
+                + 0.5 * self.l2 * float((weights * weights).sum())
+            )
+            history.append(loss)
+            if previous_loss is not None:
+                improvement = previous_loss - loss
+                if improvement <= self.tolerance * max(abs(previous_loss), 1.0):
+                    converged = True
+                    break
+            previous_loss = loss
+
+            residual = (probabilities - one_hot) / example_count
+            weight_gradient = design.T @ residual + self.l2 * weights
+            intercept_gradient = residual.sum(axis=0)
+            weight_velocity = self.momentum * weight_velocity + weight_gradient
+            intercept_velocity = self.momentum * intercept_velocity + intercept_gradient
+            weights -= self.learning_rate * weight_velocity
+            intercept -= self.learning_rate * intercept_velocity
+
+        self._labels = ordered_labels
+        self._vocabulary = vocabulary
+        self._weights = weights
+        self._intercept = intercept
+        self._training_examples = example_count
+        self._loss_history = tuple(history)
+        self._converged = converged
+        self._fitted = True
+        return self
+
+    # -- prediction ---------------------------------------------------------
+
+    def predict(self, text: str) -> DecisionResult:
+        """Softmax distribution over every fitted label for one text.
+
+        A text with characters but no in-vocabulary word tokens returns the
+        softmax of the intercept alone, which is this model's analogue of the
+        class prior. An empty or whitespace-only text is refused, matching
+        ``BagOfWordsNaiveBayes`` and ``tinyai.decision.DecisionModel``.
+        """
+        self._require_fitted()
+        if not text or not text.strip():
+            raise ValueError("text must not be empty")
+        np = _numpy()
+        indices: list[int] = []
+        multiplicities: list[float] = []
+        seen: dict[int, int] = {}
+        for token in tokenise(text):
+            word_index = self._vocabulary.get(token)
+            if word_index is None:
+                continue
+            if word_index in seen:
+                multiplicities[seen[word_index]] += 1.0
+            else:
+                seen[word_index] = len(indices)
+                indices.append(word_index)
+                multiplicities.append(1.0)
+        scores = self._intercept
+        if indices:
+            columns = np.asarray(indices, dtype=np.int64)
+            weights = np.asarray(multiplicities, dtype=np.float64)
+            scores = scores + self._weights[columns, :].T @ weights
+        probabilities = _softmax(self._labels, [float(value) for value in scores])
+        choice = min(self._labels, key=lambda label: (-probabilities[label], label))
+        return DecisionResult(choice, probabilities)
+
+    def _require_fitted(self) -> None:
+        if not self._fitted:
+            raise ValueError(
+                "predictor has not been fitted; call fit(examples, labels) first"
+            )
+
+
+#: Floor applied to a probability before taking its log, so that a collapsed
+#: probability produces a large finite loss rather than an infinity.
+_LOG_FLOOR = 1e-300
+
+
+def _stable_softmax_rows(np: Any, scores: Any) -> Any:
+    """Row-wise softmax of a 2-D array, with the usual max subtraction."""
+    shifted = scores - scores.max(axis=1, keepdims=True)
+    np.exp(shifted, out=shifted)
+    shifted /= shifted.sum(axis=1, keepdims=True)
+    return shifted
 
 
 def _softmax(labels: Sequence[str], scores: Sequence[float]) -> dict[str, float]:

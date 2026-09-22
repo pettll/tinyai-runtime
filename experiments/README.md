@@ -176,8 +176,8 @@ algorithm under test. It fits on the official train split, selects the
 smoothing alpha on validation only, scores test once, and excludes the `oos_*`
 portions entirely (a stated scope limit for 3c). The driver evaluates a **list**
 of named predictor families described by a factory and a hyperparameter grid, so
-the step 3d family is one appended `Family` entry rather than a redesign; only
-one family exists today. It reports accuracy, macro-F1 (implemented in
+the step 3d family is one appended `Family` entry rather than a redesign. It
+reports accuracy, macro-F1 (implemented in
 `tinyai.semantic`, stdlib only), model size, stored `(word, label)` entries,
 training time, cold and warm per-query latency, batch throughput, peak RSS and
 a mean-confidence-on-correct-versus-incorrect calibration signal, against the
@@ -187,3 +187,19 @@ Run it with `python experiments/semantic_benchmark.py`, and
 reference path) to vary it. The CLINC150 file comes from
 `scripts/fetch_clinc150.py`. Conclusions are in `docs/research.md`, section
 "Step 3: real decision benchmark".
+
+Step 3d appends the **second** predictor family,
+`BagOfWordsSoftmaxRegression`: multinomial (softmax) logistic regression over
+the *same* `tinyai.semantic.tokenise` bag of word counts and the same
+train-only vocabulary, trained from zero-initialised weights by full-batch
+gradient descent with heavy-ball momentum, with an L2 penalty as its single
+validation-selected tunable. It is structurally different from a count table -
+iterative optimisation with a convergence test and dense real-valued weights,
+rather than one counting pass over a sparse integer table - which is what puts
+the `fit`/`predict` interface under real strain. Also an established technique,
+also claimed as nothing new. Unlike the naive Bayes family it **requires numpy**
+(the optional `experiments` extra) and has no pure-Python path, so it ignores
+`--no-numpy`. Adding it changed one import line and appended one `Family` entry;
+the driver's evaluation logic was not touched. Its training is deterministic by
+construction: zero initialisation, full batch, fixed step size and iteration
+cap, no sampling and no seed consumed.
