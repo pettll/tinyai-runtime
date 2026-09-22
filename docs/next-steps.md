@@ -109,8 +109,39 @@ Untested in Step 2 and flagged in its caveats (fold into 2b where cheap): single
 
 ## Step 3: real decision benchmark
 
-- [ ] **PENDING** Choose a public intent or classification dataset (check licence first).
-- [ ] **PENDING** Compare the current baseline, unigram/naive Bayes and a character n-gram model on accuracy and latency.
+Decided with the user (2026-09-22): proceed, dataset and licence selected before any code. The question is sharper than "classification": can the same predictor/runtime abstraction used for byte prediction (Steps 1, 2, 2b) represent a useful semantic prediction task without becoming an LLM wrapper?
+
+Sequence:
+
+| Sub-step | Task |
+| --- | --- |
+| 3a | Dataset selection and licence verification (before writing code) |
+| 3b | Dataset adapter and a canonical format |
+| 3c | Baseline semantic predictor |
+| 3d | Evaluate multiple predictor families through the same interface |
+| 3e | Compare quality, memory, CPU and model size |
+
+Dataset criteria (3a): permissive and clearly documented licence, English text, multiple semantic classes, enough examples for a non-trivial task, train/validation/test splits or enough information to make disjoint ones correctly, no external API needed, manageable size, established use in NLP research so comparisons are meaningful. The dataset is chosen before seeing any benchmark result, not because it would produce an impressive number.
+
+Design constraint: the predictor must not be `text -> LLM -> classification`. The interface is
+
+```python
+prediction = predictor.predict(state=text, target=Intent)
+```
+
+with a deliberately small, CPU-oriented implementation behind it, and it must be compared against at least one other predictor family behind the identical interface (for example a baseline lexical classifier, an n-gram or naive-Bayes predictor, and a tiny ML predictor), to test whether `Predictor` is an abstraction rather than a name for one algorithm.
+
+Metrics (3e): accuracy / macro-F1 (semantic quality), model size (deployment cost), peak RAM, CPU inference time, training time, parameters or stored state (predictor complexity), confidence / calibration (uncertainty), and whether the interface itself needed changing to fit a second predictor family (the abstraction test).
+
+Research narrative to preserve explicitly in the write-up: Step 1 (bit prediction did not beat byte prediction), Step 2 (byte-to-bit refinement helped via gating, but bit-level refinement was not the right target), Step 2b (adaptive model complexity did not beat ordinary context mixing) therefore the representation/model-complexity branch is frozen; Step 3 asks whether the abstraction generalises from `P(next byte | context)` to `P(intent | text)`.
+
+- [ ] **PENDING** 3a: dataset shortlist with verified licences (not from memory; check the source), a comparison against the criteria above, and a recommendation.
+- [ ] **PENDING** 3b: adapter and canonical format, with tests.
+- [ ] **PENDING** 3c: baseline semantic predictor behind the `predict(state, target)` interface.
+- [ ] **PENDING** 3d: at least one more predictor family behind the same interface, unmodified.
+- [ ] **PENDING** 3e: benchmark, results in `docs/research.md`, article 05.
+
+## Step 4: extract interfaces
 
 ## Step 4: extract interfaces
 
@@ -135,3 +166,4 @@ Test of the abstraction: one `predict()` contract should accommodate a PPM-style
 - 2026-09-21: user approved drafting articles 01 to 03 and decided the blog platform stays open (generic Markdown).
 - 2026-09-21: Step 2b completed (`4e5a723`), verified with an independent rerun. Recorded a correction to Step 2's CPU cost figures in `docs/timeline.md`.
 - 2026-09-21: articles 01 to 03 drafted (`9e4b74d`). Numbers checked against the notebook and the interpretation reviewed. Corrected a loose claim (about 30 per cent of the sequential work, actually 29.5 per cent of bytes at 3.36 of 9 steps) and front-matter commits (the commits that contain the code). Article 04 (Step 2b) is proposed and not yet drafted.
+- 2026-09-22: user approved starting step 3, dataset and licence chosen before code, sequence 3a-3e, design constraint against an LLM-wrapper predictor, and comparing at least two predictor families behind one interface.
