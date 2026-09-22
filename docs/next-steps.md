@@ -135,11 +135,12 @@ Metrics (3e): accuracy / macro-F1 (semantic quality), model size (deployment cos
 
 Research narrative to preserve explicitly in the write-up: Step 1 (bit prediction did not beat byte prediction), Step 2 (byte-to-bit refinement helped via gating, but bit-level refinement was not the right target), Step 2b (adaptive model complexity did not beat ordinary context mixing) therefore the representation/model-complexity branch is frozen; Step 3 asks whether the abstraction generalises from `P(next byte | context)` to `P(intent | text)`.
 
-- [ ] **PENDING** 3a: dataset shortlist with verified licences (not from memory; check the source), a comparison against the criteria above, and a recommendation.
+- [x] **DONE** 3a: dataset shortlist and licence verification (`docs/dataset-shortlist.md`). Decided with the user 2026-09-22: **CLINC150**, GitHub distribution `clinc/oos-eval` `data/data_full.json`, licence CC BY 3.0 Unported (verified from the repository's own LICENSE file; the UCI mirror of the same data states CC BY 4.0, both recorded rather than one picked silently). 150 in-scope intents, official class-balanced train/validation/test split (15,000/3,000/4,500), so the Steps 1-2b validation discipline carries over. AG News and 20 Newsgroups were dropped for an unverified or non-permissive licence rather than assumed permissive.
 - [ ] **PENDING** 3b: adapter and canonical format, with tests.
 - [ ] **PENDING** 3c: baseline semantic predictor behind the `predict(state, target)` interface.
 - [ ] **PENDING** 3d: at least one more predictor family behind the same interface, unmodified.
 - [ ] **PENDING** 3e: benchmark, results in `docs/research.md`, article 05.
+- [ ] **PENDING** 3f: Banking77 single-domain replication (CC BY 4.0, verified), after 3e, to test whether the Step 3 result holds when the intent vocabulary is narrow and coherent rather than spanning several domains. Optional, not a co-primary dataset.
 
 ## Step 4: extract interfaces
 
@@ -167,3 +168,4 @@ Test of the abstraction: one `predict()` contract should accommodate a PPM-style
 - 2026-09-21: Step 2b completed (`4e5a723`), verified with an independent rerun. Recorded a correction to Step 2's CPU cost figures in `docs/timeline.md`.
 - 2026-09-21: articles 01 to 03 drafted (`9e4b74d`). Numbers checked against the notebook and the interpretation reviewed. Corrected a loose claim (about 30 per cent of the sequential work, actually 29.5 per cent of bytes at 3.36 of 9 steps) and front-matter commits (the commits that contain the code). Article 04 (Step 2b) is proposed and not yet drafted.
 - 2026-09-22: user approved starting step 3, dataset and licence chosen before code, sequence 3a-3e, design constraint against an LLM-wrapper predictor, and comparing at least two predictor families behind one interface.
+- 2026-09-22: step 3a done. User confirmed the CLINC150 GitHub distribution (CC BY 3.0 Unported) directly; a licence discrepancy between the GitHub and UCI copies of the same dataset was found and both were recorded rather than picking one. Banking77 added as step 3f, a later replication, not combined with the CLINC150 benchmark.
