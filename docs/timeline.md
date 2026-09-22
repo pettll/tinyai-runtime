@@ -21,6 +21,7 @@ Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of 
 | 2026-09-21 | 20:28 | articles | Articles 01 to 03 drafted from the notebook; numbers mechanically checked; review corrected an overstated "30 per cent of the sequential work" claim (29.5 per cent of bytes, 3.36 of 9 steps) and provenance commits | `9e4b74d` | `01`, `02`, `03` (draft) |
 | 2026-09-22 | | 3a | Step 3 dataset shortlist and licence verification; CLINC150 approved (GitHub distribution, CC BY 3.0 Unported, verified against a licence discrepancy with the UCI mirror); Banking77 deferred to step 3f | `0120846` | none |
 | 2026-09-22 | | 3b | CLINC150 fetch script and canonical dataset adapter (`tinyai.datasets`: `IntentExample`, `ClincSplits`, `load_clinc150`), tests using synthetic fixtures | `ec713b6` | none |
+| 2026-09-22 | | 3c | First semantic predictor family (`BagOfWordsNaiveBayes`), reusing `DecisionResult`. Test accuracy 0.8751, macro-F1 0.8742 on CLINC150 against a 0.0067 baseline. Independently reproduced (131 non-timing values exact). Explicitly partial: no claim of abstraction generalisation until step 3d exists | `adcb11d` | `05` (source now exists, not yet drafted) |
 
 ## Articles
 
