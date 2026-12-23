@@ -179,20 +179,26 @@ def encode(
     *,
     layout: str = "auto",
     missing: str = "",
+    dotted: bool = False,
 ) -> str:
     """Cheapest encoding of a JSON value that decodes to the same value.
 
     ``cost`` is characters by default; pass a token counter to optimise tokens.
     ``layout`` is "json" for compact JSON only, "table" for a table wherever the
-    value allows one, and "auto" for whichever is cheaper. Raises ``ValueError``
-    for values JSON cannot carry exactly (NaN, tuples, non-string keys).
+    value allows one, and "auto" for whichever is cheaper. ``dotted`` also
+    proposes tables whose nested fields have their own columns. It is off by
+    default: in Step 6b the models often missed that an optional nested field was
+    present, and a 1.5B model read these tables badly. Raises ``ValueError`` for
+    values JSON cannot carry exactly (NaN, tuples, non-string keys).
     """
     if layout not in LAYOUTS:
         raise ValueError(f"layout must be one of {', '.join(LAYOUTS)}")
     if not _json_shaped(value):
         raise ValueError("value is not exactly representable as JSON")
     plain = _dumps(value)
-    tables = [] if layout == "json" else [encode_table(value, missing), encode_wrapped(value, missing)]
+    tables = [] if layout == "json" else [
+        make(value, missing, nested) for nested in ((False, True) if dotted else (False,)) for make in (encode_table, encode_wrapped)
+    ]
     found = [table for table in tables if table is not None]
     proposals = found if layout == "table" and found else [plain, *found]
     kept = [text for text in proposals if same_value(decode(text), value)]

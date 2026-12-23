@@ -388,6 +388,7 @@ decoded and compared with the input before it is printed.
 pip install -e .
 tinyai-compact reply.json --stats          # shortest form that decodes back exactly
 tinyai-compact reply.json --layout json    # compact JSON only
+tinyai-compact reply.json --dotted         # nested fields as columns (not for very small models)
 tinyai-compact short.txt --decode          # back to JSON
 ```
 

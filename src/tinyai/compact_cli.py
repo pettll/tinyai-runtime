@@ -21,6 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("file", nargs="?", type=Path, help="JSON file (standard input if left out)")
     parser.add_argument("--layout", choices=LAYOUTS, default=DEFAULT_LAYOUT, help="default: %(default)s")
     parser.add_argument("--missing", default="", metavar="WORD", help="what a table says where a record has no such field (default: an empty cell)")
+    parser.add_argument("--dotted", action="store_true", help="give nested fields their own columns, such as owner.name (shorter; not for very small models)")
     parser.add_argument("--decode", action="store_true", help="turn a shortened file back into JSON")
     parser.add_argument("--stats", action="store_true", help="report the size before and after on standard error")
     return parser
@@ -36,7 +37,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             text = text[:-1] if text.endswith("\n") else text
             out = json.dumps(decode(text), indent=2, ensure_ascii=False)
         else:
-            out = encode(loads_exact(text), layout=args.layout, missing=args.missing)
+            out = encode(loads_exact(text), layout=args.layout, missing=args.missing, dotted=args.dotted)
         payload = (out + "\n").encode("utf-8")
     except (OSError, ValueError, RecursionError) as error:
         print(f"tinyai-compact: {error}", file=sys.stderr)

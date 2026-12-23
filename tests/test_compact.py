@@ -84,6 +84,14 @@ def test_nested_objects_become_dotted_columns() -> None:
     assert decode(text) == records
 
 
+def test_dotted_columns_are_only_used_when_asked_for() -> None:
+    records = [{"id": n, "owner": {"name": "Ana", "city": "Leeds"}} for n in range(5)]
+    assert "owner.name" not in encode(records)
+    text = encode(records, dotted=True)
+    assert text.startswith("~\tid\towner.name\towner.city\n")
+    assert len(text) < len(encode(records)) and decode(text) == records
+
+
 def test_null_empty_and_missing_objects_stay_distinct() -> None:
     records = [{"o": {"a": 1}}, {"o": None}, {"o": {}}, {}, {"o": {"a": None}}, {"o": {"a": {}}}]
     text = encode_table(records, dotted=True) or ""
