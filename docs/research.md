@@ -2387,3 +2387,84 @@ seed 20251223):
 The query reply gains least because each record repeats a nested `attributes`
 object, which the table keeps as JSON in a cell. Not tested: real captured
 payloads, wrapped tables read by a model, and large hosted models.
+
+## Step 6b: nested fields as dotted columns
+
+### Question
+
+Step 6 left nested objects as JSON inside a table cell. Does giving each nested
+field its own column, such as `owner.name`, save tokens, and can a model still
+read it?
+
+### Method
+
+A dot in an unquoted column name means nesting; a key that really contains a dot
+is quoted. Records without the nested field leave a gap. Round trips were tested
+on generated values, and the reading test decodes every payload before use.
+
+`experiments/nested_benchmark.py`: ten payloads of 20 synthetic records, each
+with two nested objects that share field names, so that an answer from the wrong
+object is visible. 180 questions per format: 120 nested, 30 flat, 30 on whether
+an optional nested field is present. The hypotheses and the rule were committed in
+`7b6baf0` before any model run: dotted columns may be used automatically only if
+the 7B model is less than 5 points behind both other compact forms on nested
+questions.
+
+### Results: size
+
+`o200k_base` tokens (`experiments/compact_payloads.py`). TOON is version 4.4.0
+of the public encoder, with the cheaper of two delimiters.
+
+| payload | indented JSON | compact JSON | table, JSON cells | table, dotted | TOON |
+| --- | --- | --- | --- | --- | --- |
+| Salesforce-style query reply, 25 records | 2,586 | 1,889 | 1,557 | 1,386 (-46%) | 1,370 (-47%) |
+| issue list, 25 records | 1,176 | 618 | 382 | 382 (-68%) | 801 (-32%) |
+| log lines, 40 records | 1,129 | 605 | 371 | 371 (-67%) | 449 (-60%) |
+| nested orders, 25 records | 1,965 | 1,015 | 821 | 449 (-77%) | 503 (-74%) |
+| nested orders with gaps, 25 records | 1,782 | 920 | 718 | 421 (-76%) | 1,171 (-34%) |
+
+### Results: reading
+
+| | indented JSON | compact JSON | table, JSON cells | table, dotted |
+| --- | --- | --- | --- | --- |
+| 7B, nested (120) | 107 | 104 | 96 | 105 |
+| 7B, flat (30) | 30 | 30 | 30 | 27 |
+| 7B, presence (30) | 26 | 27 | 25 | 20 |
+| 7B, presence, answer yes (11) | 7 | 8 | 6 | 1 |
+| 1.5B, nested (120) | 72 | 78 | 57 | 51 |
+| 1.5B, flat (30) | 25 | 26 | 22 | 11 |
+| mean prompt tokens | 2,061 | 1,216 | 1,120 | 791 |
+
+Primary, 7B, nested, exact McNemar: dotted against JSON cells p = 0.078, against
+compact JSON p = 1.00. Neither difference is detected. **The rule is met.**
+
+Secondary, unadjusted: on presence the 7B model did worse with dotted columns
+than with compact JSON (p = 0.016). The 1.5B model did worse with them than with
+compact JSON on nested questions (p = 0.0002) and flat ones (p = 0.0001).
+
+Raw results: `results/nested_benchmark-20261223T185451Z.json` (1.5B) and
+`results/nested_benchmark-20261223T200431Z.json` (7B).
+
+### Discussion
+
+**Observation.** Dotted columns are about level with TOON on records of one shape,
+and far shorter when some records lack a nested object or field. TOON then falls
+back to an indented list.
+
+**Observation.** The 7B model found nested values as well as in JSON, but said
+"no" for ten of eleven optional fields that were present. Step 5d saw the same
+direction of error; Step 5e did not confirm it against compact JSON.
+
+### Decision
+
+The rule permits automatic use. It is still **off by default** (`--dotted`),
+because of the presence result, which the rule did not cover. This departs from
+the plan in the cautious direction and is recorded as such.
+
+### Caveats
+
+- Eleven questions with the answer yes are few, and that comparison was secondary.
+- One model family, synthetic data, one prompt per format. TOON was compared on
+  size only; no model was asked to read it here.
+- Gaps in the payloads were set by the author at a quarter of records. The gain
+  over TOON depends on how common gaps are in real data.
