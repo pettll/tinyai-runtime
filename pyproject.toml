@@ -11,7 +11,7 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
-experiments = ["numpy>=1.26"]
+experiments = ["numpy>=1.26", "wordfreq==3.1.1"]
 dev = ["pytest>=8"]
 
 [tool.pytest.ini_options]

@@ -218,3 +218,8 @@ python experiments/normalisation_benchmark.py --tokeniser-dir /tmp/tok
 
 The corrector lives in `tinyai.normalise`. Conclusions are in
 `docs/research.md`, section "Step 5".
+
+## safe_normalisation_benchmark.py
+
+Steps 5b and 5c: a corrector scored on damage to clean text, and the lossless
+compactor in `tinyai.compact`. Same setup and `--tokeniser-dir` as above.
