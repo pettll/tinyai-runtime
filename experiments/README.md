@@ -230,3 +230,9 @@ Step 5d: the same records and questions in indented JSON, compact JSON and a
 table, answered by a local GGUF model. Needs `llama-cpp-python` and a model file
 in `models/` (gitignored). Without `--model` it checks the harness only. A
 stopped run continues from its last finished payload.
+
+## missing_benchmark.py and compact_payloads.py
+
+Step 5e repeats the presence questions of step 5d on new records, with a table
+whose gaps say "none". Step 6 counts tokens for `tinyai-compact` on synthetic
+API-shaped payloads.
