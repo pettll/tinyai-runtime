@@ -43,10 +43,14 @@ class NoisyChannelSpeller:
 
     ``context_weight`` is the bigram share of the language model and
     ``min_count`` the training count a candidate needs to be proposed.
+    ``lexicon`` holds extra lower-case words that are correct and never changed.
+    ``min_confidence`` is the "keep" option: ``correct`` leaves a word alone when
+    the best candidate's probability is below it.
     """
 
     def __init__(
-        self, *, context_weight: float = 0.5, min_count: int = 1, min_length: int = 3
+        self, *, context_weight: float = 0.5, min_count: int = 1, min_length: int = 3,
+        lexicon: frozenset[str] = frozenset(), min_confidence: float = 0.0,
     ) -> None:
         if not 0.0 <= context_weight < 1.0:
             raise ValueError("context_weight must be in [0, 1)")
@@ -54,6 +58,10 @@ class NoisyChannelSpeller:
             raise ValueError("min_count must be >= 1")
         if min_length < 1:
             raise ValueError("min_length must be >= 1")
+        if not 0.0 <= min_confidence <= 1.0:
+            raise ValueError("min_confidence must be in [0, 1]")
+        self.lexicon = lexicon
+        self.min_confidence = min_confidence
         self.context_weight = context_weight
         self.min_count = min_count
         self.min_length = min_length
@@ -88,8 +96,8 @@ class NoisyChannelSpeller:
         return self
 
     def covers(self, word: str) -> bool:
-        """Free gate signal: was this word seen in training?"""
-        return word.lower() in self._unigrams
+        """Free gate signal: is this word known, from training or the lexicon?"""
+        return word.lower() in self._unigrams or word.lower() in self.lexicon
 
     def predict(self, word: str, previous: str = "") -> DecisionResult:
         """Distribution over intended words. An uncorrectable word maps to itself."""
@@ -125,7 +133,8 @@ class NoisyChannelSpeller:
         def replace(match: re.Match[str]) -> str:
             nonlocal previous
             word = match.group()
-            fixed = self.predict(word, previous).choice
+            result = self.predict(word, previous)
+            fixed = result.choice if result.confidence >= self.min_confidence else word.lower()
             previous = fixed
             if fixed == word.lower():
                 return word

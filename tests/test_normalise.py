@@ -49,8 +49,18 @@ def test_min_count_filters_candidates() -> None:
     assert fitted(min_count=1).predict("bok").choice == "book"
 
 
+def test_lexicon_protects_correct_unseen_words() -> None:
+    assert fitted().correct("cars") == "card"
+    assert fitted(lexicon=frozenset({"cars"})).correct("cars") == "cars"
+
+
+def test_min_confidence_keeps_uncertain_words() -> None:
+    assert fitted().correct("my carx") != "my carx"
+    assert fitted(min_confidence=0.999).correct("my carx") == "my carx"
+
+
 def test_validation() -> None:
-    for kwargs in ({"context_weight": 1.0}, {"min_count": 0}, {"min_length": 0}):
+    for kwargs in ({"min_confidence": 1.1}, {"context_weight": 1.0}, {"min_count": 0}, {"min_length": 0}):
         with pytest.raises(ValueError):
             NoisyChannelSpeller(**kwargs)
     with pytest.raises(ValueError):
