@@ -2552,7 +2552,7 @@ not that perceptrons understand more than language models.
 - Test requests resemble the training requests. Other wording would be harder.
 - The language models saw no examples. A few in the prompt might help them.
 - "Not in the text" includes rewording, such as "tune" to "song", as well as
-  plain inventions.
+  plain inventions. The 1.5B model also echoed field descriptions as values.
 - Short requests, one record each. Landmark is sold for long documents with many
   records, which this does not test.
 - The 7B option was chosen on 35 development requests and reused for the 1.5B.
