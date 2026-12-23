@@ -223,3 +223,10 @@ The corrector lives in `tinyai.normalise`. Conclusions are in
 
 Steps 5b and 5c: a corrector scored on damage to clean text, and the lossless
 compactor in `tinyai.compact`. Same setup and `--tokeniser-dir` as above.
+
+## comprehension_benchmark.py
+
+Step 5d: the same records and questions in indented JSON, compact JSON and a
+table, answered by a local GGUF model. Needs `llama-cpp-python` and a model file
+in `models/` (gitignored). Without `--model` it checks the harness only. A
+stopped run continues from its last finished payload.
