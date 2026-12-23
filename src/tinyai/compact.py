@@ -15,6 +15,14 @@ A cell is JSON, or bare text when that text is not itself valid JSON. An empty
 cell means that the record has no such key. A word can stand in for the empty
 cell instead; the first cell of the header then names it, as in ``~none``.
 
+Nested objects can stay as JSON in a cell or become dotted columns:
+
+    ~<TAB>id<TAB>owner.name<TAB>owner.city
+    7<TAB>Ana<TAB>Leeds
+
+A dot in an unquoted column name always means nesting. A key that really
+contains a dot is written as a JSON string, ``"owner.name"``.
+
 An object that wraps one list of records, as most API replies do, becomes one
 line with the rest of the object and the list's name, then the table:
 
@@ -26,7 +34,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 import json
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 _MARK = "~"  # no JSON document starts with this character
 _WRAP = _MARK + "@"
@@ -81,33 +89,63 @@ def _parse_cell(cell: str) -> Any:
         return cell
 
 
-def encode_table(value: Any, missing: str = "") -> str | None:
+def _plain_name(key: str) -> bool:
+    return _bare(key) and "." not in key
+
+
+def _paths(record: dict[str, Any], prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], Any]:
+    """Leaves of nested objects by path. An object that has no safe path stays whole."""
+    found: dict[tuple[str, ...], Any] = {}
+    for key, item in record.items():
+        path = (*prefix, key)
+        if isinstance(item, dict) and item and all(map(_plain_name, (path[0], *item))):
+            found.update(_paths(item, path))
+        else:
+            found[path] = item
+    return found
+
+
+def encode_table(value: Any, missing: str = "", dotted: bool = False) -> str | None:
     """The table form, or None when the value is not a list of objects.
 
-    ``missing`` is what a cell says when the record has no such key.
+    ``missing`` is what a cell says when the record has no such key. ``dotted``
+    gives every field of a nested object its own column.
     """
     if missing and (missing == "@" or not _bare(missing) or _is_json(missing)):
         raise ValueError("missing must be plain text that is not itself valid JSON")
     if not isinstance(value, list) or not value or not all(isinstance(r, dict) for r in value):
         return None
-    columns = list(dict.fromkeys(key for record in value for key in record))
+    flat = [_paths(r) if dotted else {(key,): item for key, item in r.items()} for r in value]
+    columns = list(dict.fromkeys(path for record in flat for path in record))
     if not columns:
         return None
-    header = [_MARK + missing] + [key if _bare(key) else _dumps(key) for key in columns]
-    rows = [[_cell(r[key], missing) if key in r else missing for key in columns] for r in value]
+    header = [_MARK + missing] + [
+        ".".join(path) if len(path) > 1 or _plain_name(path[0]) else _dumps(path[0]) for path in columns
+    ]
+    rows = [[_cell(r[path], missing) if path in r else missing for path in columns] for r in flat]
     return "\n".join("\t".join(row) for row in [header, *rows])
 
 
-def encode_wrapped(value: Any, missing: str = "") -> str | None:
+def encode_wrapped(value: Any, missing: str = "", dotted: bool = False) -> str | None:
     """One object around a table of its longest list of records, or None."""
     if not isinstance(value, dict):
         return None
-    tables = {key: table for key, item in value.items() if (table := encode_table(item, missing))}
+    tables = {key: table for key, item in value.items() if (table := encode_table(item, missing, dotted))}
     if not tables:
         return None
     name = max(tables, key=lambda key: len(_dumps(value[key])))
     rest = _dumps({key: item for key, item in value.items() if key != name})
     return "\t".join([_WRAP, rest, name if _bare(name) else _dumps(name)]) + "\n" + tables[name]
+
+
+def _put(record: dict[str, Any], path: Sequence[str], item: Any) -> None:
+    for key in path[:-1]:
+        record = record.setdefault(key, {})
+        if not isinstance(record, dict):
+            raise ValueError(f"{'.'.join(path)} is inside a value that is not an object")
+    if path[-1] in record:
+        raise ValueError(f"{'.'.join(path)} has two values in one record")
+    record[path[-1]] = item
 
 
 def decode(text: str) -> Any:
@@ -121,13 +159,17 @@ def decode(text: str) -> Any:
     header, *lines = text.split("\n")
     mark, *names = header.split("\t")
     missing = mark[len(_MARK):]
-    columns = [json.loads(name) if name.startswith('"') else name for name in names]
+    columns = [[json.loads(name)] if name.startswith('"') else name.split(".") for name in names]
     records = []
     for line in lines:
         cells = line.split("\t")
         if len(cells) != len(columns):
             raise ValueError(f"expected {len(columns)} cells, found {len(cells)}")
-        records.append({k: _parse_cell(c) for k, c in zip(columns, cells) if c != missing})
+        record: dict[str, Any] = {}
+        for path, cell in zip(columns, cells):
+            if cell != missing:
+                _put(record, path, _parse_cell(cell))
+        records.append(record)
     return records
 
 

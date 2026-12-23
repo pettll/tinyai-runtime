@@ -170,7 +170,7 @@ Requested by the user on 2026-12-22: a layer in front of a language model that s
 Requested by the user on 2026-12-23: turn the compactor into something people can use.
 
 - [x] **DONE** Command and function: wrapped record lists, exact-input checks, `--decode`, `--stats`, layout choice. 27% to 49% fewer `o200k_base` tokens as compact JSON and 40% to 68% as a table on synthetic API-shaped payloads.
-- [ ] **PENDING** 6b: nested objects as dotted columns, so replies that repeat a nested object on every record gain more.
+- [ ] **IN PROGRESS** 6b: nested objects as dotted columns, so replies that repeat a nested object on every record gain more. Encoder option and tests written. Hypotheses, tests and decision rule for the reading test are fixed in `experiments/nested_benchmark.py` before any model run: `encode` may choose dotted columns by itself only if the 7B model is less than 5 points behind both the JSON-in-cells table and compact JSON on nested lookups.
 - [ ] **PENDING** 6c: real payloads and a large hosted model, including whether a model reads the wrapped form. Needs an API key.
 - [ ] **PENDING** 6d: decide whether to publish the package.
 

@@ -1,3 +1,4 @@
+import itertools
 import json
 import random
 
@@ -7,7 +8,7 @@ from tinyai.compact import decode, encode, encode_table, encode_wrapped, same_va
 
 TEXTS = [
     "", " ", "plain text", "12", "1.0", "true", "null", "NaN", "-", "~", "~\tx", '"quoted"', "[1]",
-    "a\tb", "a\nb", "a\rb", " 5", "x ", "\u2028", "caf\u00e9", "\U0001f600", "\ud800", "\\n", "none", "[" * 5000, "9" * 5000,
+    "a.b", ".", "a.", "a\tb", "a\nb", "a\rb", " 5", "x ", "\u2028", "caf\u00e9", "\U0001f600", "\ud800", "\\n", "none", "[" * 5000, "9" * 5000,
 ]
 
 
@@ -31,7 +32,7 @@ def random_value(rng: random.Random, depth: int = 0) -> object:
 def random_records(rng: random.Random) -> list[dict[str, object]]:
     keys = rng.sample(TEXTS, rng.randint(1, 5))
     return [
-        {k: random_value(rng, 2) for k in keys if rng.random() < 0.7} for _ in range(rng.randint(1, 5))
+        {k: random_value(rng, rng.randrange(3)) for k in keys if rng.random() < 0.7} for _ in range(rng.randint(1, 5))
     ]
 
 
@@ -47,12 +48,12 @@ def test_table_itself_round_trips_without_the_fallback() -> None:
     tables = 0
     for _ in range(3000):
         records = random_records(rng)
-        for missing in ("", "none"):
-            table = encode_table(records, missing)
+        for missing, dotted in itertools.product(("", "none"), (False, True)):
+            table = encode_table(records, missing, dotted)
             if table is not None:
                 tables += 1
                 assert same_value(decode(table), records)
-    assert tables > 4000
+    assert tables > 8000
 
 
 def test_wrapped_table_round_trips_on_generated_values() -> None:
@@ -61,12 +62,12 @@ def test_wrapped_table_round_trips_on_generated_values() -> None:
     for _ in range(2000):
         value = {rng.choice(TEXTS): random_value(rng, 2) for _ in range(rng.randrange(4))}
         value[rng.choice(TEXTS)] = random_records(rng)
-        for missing in ("", "none"):
-            text = encode_wrapped(value, missing)
+        for missing, dotted in itertools.product(("", "none"), (False, True)):
+            text = encode_wrapped(value, missing, dotted)
             if text is not None:
                 wrapped += 1
                 assert same_value(decode(text), value)
-    assert wrapped > 3000
+    assert wrapped > 6000
 
 
 def test_flat_records_become_a_table_and_types_survive() -> None:
@@ -74,6 +75,34 @@ def test_flat_records_become_a_table_and_types_survive() -> None:
     text = encode(records)
     assert text.startswith("~\tid\tzip\tok\trate\n0\t01234\t")
     assert json.dumps(decode(text)) == json.dumps(records)
+
+
+def test_nested_objects_become_dotted_columns() -> None:
+    records = [{"id": 1, "owner": {"name": "Ana", "at": {"city": "Leeds"}}}, {"id": 2, "owner": {"name": "Ben"}}]
+    text = encode_table(records, dotted=True)
+    assert text == "~\tid\towner.name\towner.at.city\n1\tAna\tLeeds\n2\tBen\t"
+    assert decode(text) == records
+
+
+def test_null_empty_and_missing_objects_stay_distinct() -> None:
+    records = [{"o": {"a": 1}}, {"o": None}, {"o": {}}, {}, {"o": {"a": None}}, {"o": {"a": {}}}]
+    text = encode_table(records, dotted=True) or ""
+    assert text.startswith("~\to.a\to\n")
+    assert decode(text) == records
+
+
+def test_a_real_dot_in_a_key_is_not_nesting() -> None:
+    records = [{"o.a": 1, "o": {"a": 2, "b": 3}}, {"o": {"x.y": 4}}]
+    for dotted in (False, True):
+        text = encode_table(records, dotted=dotted) or ""
+        assert '"o.a"' in text.split("\n")[0]
+        assert decode(text) == records
+
+
+@pytest.mark.parametrize("text", ["~\to\to.a\n1\t2", "~\to.a\to\n1\t2", "~\ta\ta\n1\t2"])
+def test_a_table_that_contradicts_itself_is_refused(text: str) -> None:
+    with pytest.raises(ValueError):
+        decode(text)
 
 
 def test_missing_empty_and_null_stay_distinct() -> None:
