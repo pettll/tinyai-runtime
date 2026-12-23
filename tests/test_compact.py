@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from tinyai.compact import decode, encode, encode_table, same_value
+from tinyai.compact import decode, encode, encode_table, encode_wrapped, same_value
 
 TEXTS = [
     "", " ", "plain text", "12", "1.0", "true", "null", "NaN", "-", "~", "~\tx", '"quoted"', "[1]",
@@ -53,6 +53,20 @@ def test_table_itself_round_trips_without_the_fallback() -> None:
                 tables += 1
                 assert same_value(decode(table), records)
     assert tables > 4000
+
+
+def test_wrapped_table_round_trips_on_generated_values() -> None:
+    rng = random.Random(20250923)
+    wrapped = 0
+    for _ in range(2000):
+        value = {rng.choice(TEXTS): random_value(rng, 2) for _ in range(rng.randrange(4))}
+        value[rng.choice(TEXTS)] = random_records(rng)
+        for missing in ("", "none"):
+            text = encode_wrapped(value, missing)
+            if text is not None:
+                wrapped += 1
+                assert same_value(decode(text), value)
+    assert wrapped > 3000
 
 
 def test_flat_records_become_a_table_and_types_survive() -> None:

@@ -14,13 +14,23 @@ The table form is an ordinary tab-separated layout, not a new format:
 A cell is JSON, or bare text when that text is not itself valid JSON. An empty
 cell means that the record has no such key. A word can stand in for the empty
 cell instead; the first cell of the header then names it, as in ``~none``.
+
+An object that wraps one list of records, as most API replies do, becomes one
+line with the rest of the object and the list's name, then the table:
+
+    ~@<TAB>{"done":true}<TAB>records
+    ~none<TAB>column
+    cell
 """
 from __future__ import annotations
 
+from decimal import Decimal
 import json
 from typing import Any, Callable
 
 _MARK = "~"  # no JSON document starts with this character
+_WRAP = _MARK + "@"
+LAYOUTS = ("auto", "json", "table")
 _CONTROL = ("\t", "\n", "\r")
 
 
@@ -76,7 +86,7 @@ def encode_table(value: Any, missing: str = "") -> str | None:
 
     ``missing`` is what a cell says when the record has no such key.
     """
-    if missing and (not _bare(missing) or _is_json(missing)):
+    if missing and (missing == "@" or not _bare(missing) or _is_json(missing)):
         raise ValueError("missing must be plain text that is not itself valid JSON")
     if not isinstance(value, list) or not value or not all(isinstance(r, dict) for r in value):
         return None
@@ -88,10 +98,26 @@ def encode_table(value: Any, missing: str = "") -> str | None:
     return "\n".join("\t".join(row) for row in [header, *rows])
 
 
+def encode_wrapped(value: Any, missing: str = "") -> str | None:
+    """One object around a table of its longest list of records, or None."""
+    if not isinstance(value, dict):
+        return None
+    tables = {key: table for key, item in value.items() if (table := encode_table(item, missing))}
+    if not tables:
+        return None
+    name = max(tables, key=lambda key: len(_dumps(value[key])))
+    rest = _dumps({key: item for key, item in value.items() if key != name})
+    return "\t".join([_WRAP, rest, name if _bare(name) else _dumps(name)]) + "\n" + tables[name]
+
+
 def decode(text: str) -> Any:
     """Inverse of ``encode``."""
     if not text.startswith(_MARK):
         return json.loads(text)
+    if text.startswith(_WRAP + "\t"):
+        first, table = text.split("\n", 1)
+        _, rest, name = first.split("\t")
+        return {**json.loads(rest), (json.loads(name) if name.startswith('"') else name): decode(table)}
     header, *lines = text.split("\n")
     mark, *names = header.split("\t")
     missing = mark[len(_MARK):]
@@ -105,23 +131,58 @@ def decode(text: str) -> Any:
     return records
 
 
-def encode(value: Any, cost: Callable[[str], int] = len) -> str:
+def encode(
+    value: Any,
+    cost: Callable[[str], int] = len,
+    *,
+    layout: str = "auto",
+    missing: str = "",
+) -> str:
     """Cheapest encoding of a JSON value that decodes to the same value.
 
     ``cost`` is characters by default; pass a token counter to optimise tokens.
-    Raises ``ValueError`` for values JSON cannot carry exactly (NaN, tuples,
-    non-string keys).
+    ``layout`` is "json" for compact JSON only, "table" for a table wherever the
+    value allows one, and "auto" for whichever is cheaper. Raises ``ValueError``
+    for values JSON cannot carry exactly (NaN, tuples, non-string keys).
     """
-    kept = []
-    for candidate in (_dumps(value), encode_table(value)):
-        if candidate is None:
-            continue
-        back = decode(candidate)
-        if same_value(back, value) and _json_shaped(value):
-            kept.append(candidate)
-    if not kept:
+    if layout not in LAYOUTS:
+        raise ValueError(f"layout must be one of {', '.join(LAYOUTS)}")
+    if not _json_shaped(value):
         raise ValueError("value is not exactly representable as JSON")
+    plain = _dumps(value)
+    tables = [] if layout == "json" else [encode_table(value, missing), encode_wrapped(value, missing)]
+    found = [table for table in tables if table is not None]
+    proposals = found if layout == "table" and found else [plain, *found]
+    kept = [text for text in proposals if same_value(decode(text), value)]
+    if not kept:
+        raise ValueError("no encoding of this value decodes to the same value")
     return min(kept, key=cost)
+
+
+def loads_exact(text: str) -> Any:
+    """``json.loads`` that refuses input a Python value cannot hold exactly.
+
+    Plain ``json.loads`` silently keeps the last of two equal keys and rounds
+    long decimals. Either would break the promise that nothing is lost.
+    """
+    def pairs(items: list[tuple[str, Any]]) -> dict[str, Any]:
+        found = dict(items)
+        if len(found) != len(items):
+            names = [name for name, _ in items]
+            twice = next(name for name in names if names.count(name) > 1)
+            raise ValueError(f"the key {twice!r} appears twice in one object")
+        return found
+
+    def number(digits: str) -> float:
+        value = float(digits)
+        if value in (float("inf"), float("-inf")) or Decimal(repr(value)) != Decimal(digits):
+            raise ValueError(f"the number {digits} has more digits than can be kept exactly")
+        return value
+
+    def constant(name: str) -> Any:
+        raise ValueError(f"{name} is not valid JSON")
+
+    return json.loads(text, object_pairs_hook=pairs, parse_float=number, parse_constant=constant)
 
 
 def _json_shaped(value: Any) -> bool:
