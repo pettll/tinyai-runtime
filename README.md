@@ -379,6 +379,28 @@ python experiments/model_resolution_benchmark.py
 
 Python 3.10+ is the target.
 
+## Shorten JSON for a language model
+
+`tinyai-compact` rewrites JSON in fewer tokens and loses nothing. Each result is
+decoded and compared with the input before it is printed.
+
+```bash
+pip install -e .
+tinyai-compact reply.json --stats          # shortest form that decodes back exactly
+tinyai-compact reply.json --layout json    # compact JSON only
+tinyai-compact short.txt --decode          # back to JSON
+```
+
+```python
+from tinyai.compact import decode, encode
+text = encode({"done": True, "records": [{"id": 1, "city": "Leeds"}, {"id": 2}]})
+```
+
+It refuses input it cannot keep exactly, such as duplicate keys. It measures
+length in characters; pass `cost=` a token counter to optimise for one model.
+If you will ask a model which fields are **missing**, send indented JSON: a 7B
+model was worse at that from the shorter forms (`docs/research.md`, Step 5e).
+
 ## Engineering philosophy
 
 Prefer:

@@ -162,8 +162,17 @@ Requested by the user on 2026-12-22: a layer in front of a language model that s
 - [x] **DONE** 5b: false corrections. A 100,000-word `wordfreq` list cut changes to clean text from 0.73% to 0.12% of words; most of what remains is genuine repair. Token savings on noisy input: 2.3% to 8.1%. A confidence floor did not help.
 - [x] **DONE** 5c: `tinyai.compact`, lossless by checking every encoding before returning it. 36% to 64% fewer `o200k_base` tokens than indented JSON over four payload shapes; about 6,000 generated round trips pass.
 - [x] **DONE** 5d: 180 questions in three formats on Qwen2.5 1.5B and 7B. No overall difference detected. Compact JSON lost nothing measurable for 35% fewer tokens. The table saved 55% and was fine for finding values, but the 7B model was worse at saying whether a field was present (36 against 47 of 60, p = 0.013, unadjusted). See `docs/research.md`.
-- [ ] **PENDING** 5e: mark empty table cells explicitly and repeat the 'missing' questions on new records, to replicate or refute the 5d effect.
+- [x] **DONE** 5e: hypotheses fixed in `d9f4d18` before the run. On new records the 7B model's table score was not detectably below compact JSON (85 against 89 of 120, p = 0.50), and writing 'none' did not help it (86). The gap to indented JSON appeared again (97 against 85, p = 0.012, secondary). See `docs/research.md`.
 - [x] **DONE** Rattle repository read (not built). Decision: do not port now; its checked-interface design is reused in 5c. See `docs/research.md`.
+
+## Step 6: `tinyai-compact`
+
+Requested by the user on 2026-12-23: turn the compactor into something people can use.
+
+- [x] **DONE** Command and function: wrapped record lists, exact-input checks, `--decode`, `--stats`, layout choice. 27% to 49% fewer `o200k_base` tokens as compact JSON and 40% to 68% as a table on synthetic API-shaped payloads.
+- [ ] **PENDING** 6b: nested objects as dotted columns, so replies that repeat a nested object on every record gain more.
+- [ ] **PENDING** 6c: real payloads and a large hosted model, including whether a model reads the wrapped form. Needs an API key.
+- [ ] **PENDING** 6d: decide whether to publish the package.
 
 ## Work log
 
@@ -189,3 +198,4 @@ Requested by the user on 2026-12-22: a layer in front of a language model that s
 - 2026-12-22: step 5 defined by the user and its first benchmark completed. Negative results recorded: grammar polishing and opaque encodings cost tokens rather than saving them. 134 tests pass. Rattle compared from an unofficial summary only.
 - 2026-12-22: steps 5b and 5c done; benchmark run twice, all non-timing values identical, 146 tests pass. Rattle repository read at `3237c14`, correcting the earlier note based on an unofficial guide.
 - 2026-12-23: step 5d done on two local models. Four public write-ups of steps 1 to 5c and one on Rattle are on tinyai.pettll.net (source in `pettll/pettll-net`).
+- 2026-12-23: step 5e done (neither hypothesis supported; one 5d comparison replicated) and step 6 command added. 165 tests pass.

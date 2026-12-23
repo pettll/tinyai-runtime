@@ -2292,3 +2292,98 @@ questions about values that are present. Avoid it where the answer depends on
 which fields are missing. Next: write an explicit marker such as `none` in empty
 cells, measure its token cost, and repeat the "missing" questions on new
 records.
+
+## Step 5e: does naming the gaps fix the table?
+
+### Question
+
+Step 5d suggested that a 7B model is worse from a table at saying whether a
+field is present. Does that hold on new records, and does writing "none" in the
+empty cells fix it? The answer sets the default layout of `tinyai-compact`.
+
+### Setup and method
+
+Models, runtime and machine are those of Step 5d. New seed (20251223), ten new
+payloads of 20 records. Each payload has 18 questions: twelve **missing** (six
+yes, six no, no repeats), three **lookup** and three **reverse**. Four formats;
+the system prompt explains how each table marks a gap. The hypotheses, tests and
+decision rule were committed in `d9f4d18` before any model output was seen:
+
+- **H1**, 7B, "missing" questions: the empty-cell table is worse than compact JSON.
+- **H2**, 7B, "missing" questions: the "none" table is better than the empty-cell table.
+- **Rule**: a table may be the default only if it is less than 5 points behind
+  compact JSON on "missing".
+
+### Results
+
+| | indented JSON | compact JSON | table, empty | table, "none" |
+| --- | --- | --- | --- | --- |
+| 7B, missing (120) | 97 | 89 | 85 | 86 |
+| 7B, missing, answer yes (60) | 37 | 33 | 28 | 26 |
+| 7B, lookup and reverse (60) | 58 | 56 | 58 | 57 |
+| 1.5B, missing (120) | 61 | 60 | 70 | 82 |
+| 1.5B, missing, answer yes (60) | 60 | 60 | 47 | 41 |
+| 1.5B, lookup and reverse (60) | 38 | 41 | 39 | 41 |
+| mean prompt tokens | 1,217 | 781 | 551 | 591 |
+
+**H1 is not supported** (89 against 85, exact McNemar p = 0.50). **H2 is not
+supported** (85 against 86, p = 1.00).
+
+Secondary, unadjusted, 7B on "missing" against indented JSON: compact JSON
+p = 0.077, empty table p = 0.012, "none" table p = 0.027. For the 1.5B model the
+"none" table beat the empty table (82 against 70, p = 0.023).
+
+Raw results: `results/missing_benchmark-20261223T132227Z.json` (1.5B) and
+`results/missing_benchmark-20261223T140203Z.json` (7B).
+
+### Discussion
+
+**Observation.** The part of the 5d result that compared the table with indented
+JSON appeared again, smaller: 10 points here against 18 in 5d. The part that
+compared it with compact JSON did not: 3 points against 20.
+
+**Observation.** Writing "none" cost 7 per cent more tokens and did not help the
+7B model. It moved the 1.5B model from answering yes almost always towards an
+even split, which raised its score, but it then missed more values that were
+present.
+
+**Interpretation.** The table is probably not special. Every shorter form scored
+below indented JSON on this kind of question with the 7B model, so the cost may
+come from shortening in general. This experiment was not designed to test that.
+
+### Caveats
+
+- One model family, 20 flat records, one prompt, synthetic data.
+- "Not supported" is not "no effect": 120 pairs can miss a gap of several points.
+- The comparisons with indented JSON were secondary and are not adjusted.
+
+### Conclusion
+
+By the rule, a table may be the default: it is 3.3 points behind compact JSON.
+Gaps stay empty, because "none" costs tokens without helping the larger model.
+For questions about what is missing, leave the data as indented JSON.
+
+## Step 6: `tinyai-compact`
+
+A command and a function over `tinyai.compact`, the first part of the project
+meant for use outside it. It adds to Step 5c:
+
+- **Wrapped lists.** An object around one list of records, the usual shape of an
+  API reply, becomes one line for the object and a table for the list.
+- **Exact input.** Plain `json.loads` silently drops duplicate keys and rounds
+  long decimals. The command refuses both instead of losing them.
+- Every output is decoded and compared with the input before it is returned.
+
+`o200k_base` tokens on synthetic payloads (`experiments/compact_payloads.py`,
+seed 20251223):
+
+| payload | indented JSON | compact JSON | table |
+| --- | --- | --- | --- |
+| Salesforce-style query reply, 25 records | 2,586 | 1,889 (-27%) | 1,557 (-40%) |
+| issue list, 25 records | 1,176 | 618 (-47%) | 382 (-68%) |
+| log lines, 40 records | 1,129 | 605 (-46%) | 371 (-67%) |
+| one settings object | 61 | 31 (-49%) | 31 (-49%, stays JSON) |
+
+The query reply gains least because each record repeats a nested `attributes`
+object, which the table keeps as JSON in a cell. Not tested: real captured
+payloads, wrapped tables read by a model, and large hosted models.

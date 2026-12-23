@@ -27,6 +27,7 @@ Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of 
 | 2026-12-22 | | 5 | Input normalisation benchmark. Spelling repair saved 2.5 to 8.6 per cent of tokens on noisy queries; grammar polishing cost 10.4 per cent more; base64 about four times; TSV saved 59.5 per cent against indented JSON. The corrector also damaged correct unseen words, which intent accuracy did not reveal | uncommitted; `results/normalisation_benchmark-20261223T012256Z.json` | none |
 | 2026-12-22 | | 5b, 5c | Safe corrector (clean-text changes cut from 0.73% to 0.12% of words) and lossless compactor (36% to 64% fewer tokens than indented JSON). Step 5 sources are in `73ace18`, `3f44c58`, `796f740`. CORRECTION to the Step 5 Rattle note: the repository has now been read | `results/safe_normalisation_benchmark-20261223T014232Z.json` | none |
 | 2026-12-23 | | 5d | Comprehension test on Qwen2.5 1.5B and 7B. Overall accuracy did not differ detectably between formats; the 7B model was worse from the table at saying whether a field was present | `results/comprehension_benchmark-20261223T021407Z.json`, `results/comprehension_benchmark-20261223T031701Z.json` | none |
+| 2026-12-23 | | 5e, 6 | Pre-registered repeat of 5d on new records: the table was not detectably worse than compact JSON, writing 'none' did not help the 7B model, and the gap to indented JSON appeared again. `tinyai-compact` command added | `d9f4d18`; `results/missing_benchmark-20261223T132227Z.json`, `results/missing_benchmark-20261223T140203Z.json` | none |
 
 ## Articles
 
