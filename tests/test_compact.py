@@ -7,7 +7,7 @@ from tinyai.compact import decode, encode, encode_table, same_value
 
 TEXTS = [
     "", " ", "plain text", "12", "1.0", "true", "null", "NaN", "-", "~", "~\tx", '"quoted"', "[1]",
-    "a\tb", "a\nb", "a\rb", " 5", "x ", "\u2028", "caf\u00e9", "\U0001f600", "\ud800", "\\n", "[" * 5000, "9" * 5000,
+    "a\tb", "a\nb", "a\rb", " 5", "x ", "\u2028", "caf\u00e9", "\U0001f600", "\ud800", "\\n", "none", "[" * 5000, "9" * 5000,
 ]
 
 
@@ -47,11 +47,12 @@ def test_table_itself_round_trips_without_the_fallback() -> None:
     tables = 0
     for _ in range(3000):
         records = random_records(rng)
-        table = encode_table(records)
-        if table is not None:
-            tables += 1
-            assert same_value(decode(table), records)
-    assert tables > 2000
+        for missing in ("", "none"):
+            table = encode_table(records, missing)
+            if table is not None:
+                tables += 1
+                assert same_value(decode(table), records)
+    assert tables > 4000
 
 
 def test_flat_records_become_a_table_and_types_survive() -> None:
@@ -64,6 +65,19 @@ def test_flat_records_become_a_table_and_types_survive() -> None:
 def test_missing_empty_and_null_stay_distinct() -> None:
     records = [{"a": "", "b": None}, {"a": "x"}, {}]
     assert decode(encode_table(records) or "") == records
+
+
+def test_missing_word_is_named_and_never_confused_with_data() -> None:
+    records = [{"a": "none", "b": None}, {"b": "x"}]
+    text = encode_table(records, "none")
+    assert text == '~none\ta\tb\n"none"\tnull\nnone\tx'
+    assert decode(text) == records
+
+
+@pytest.mark.parametrize("missing", ["null", "0", "a\tb", '"x"'])
+def test_refuses_an_ambiguous_missing_word(missing: str) -> None:
+    with pytest.raises(ValueError):
+        encode_table([{"a": 1}], missing)
 
 
 def test_cost_function_chooses_the_encoding() -> None:

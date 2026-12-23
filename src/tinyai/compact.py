@@ -12,7 +12,8 @@ The table form is an ordinary tab-separated layout, not a new format:
     cell<TAB>cell
 
 A cell is JSON, or bare text when that text is not itself valid JSON. An empty
-cell means that the record has no such key.
+cell means that the record has no such key. A word can stand in for the empty
+cell instead; the first cell of the header then names it, as in ``~none``.
 """
 from __future__ import annotations
 
@@ -57,8 +58,8 @@ def _bare(text: str) -> bool:
     return True
 
 
-def _cell(value: Any) -> str:
-    if isinstance(value, str) and _bare(value) and not _is_json(value):
+def _cell(value: Any, missing: str) -> str:
+    if isinstance(value, str) and value != missing and _bare(value) and not _is_json(value):
         return value
     return _dumps(value)
 
@@ -70,30 +71,37 @@ def _parse_cell(cell: str) -> Any:
         return cell
 
 
-def encode_table(value: Any) -> str | None:
-    """The table form, or None when the value is not a list of objects."""
+def encode_table(value: Any, missing: str = "") -> str | None:
+    """The table form, or None when the value is not a list of objects.
+
+    ``missing`` is what a cell says when the record has no such key.
+    """
+    if missing and (not _bare(missing) or _is_json(missing)):
+        raise ValueError("missing must be plain text that is not itself valid JSON")
     if not isinstance(value, list) or not value or not all(isinstance(r, dict) for r in value):
         return None
     columns = list(dict.fromkeys(key for record in value for key in record))
     if not columns:
         return None
-    header = [_MARK] + [key if _bare(key) else _dumps(key) for key in columns]
-    rows = [[_cell(r[key]) if key in r else "" for key in columns] for r in value]
+    header = [_MARK + missing] + [key if _bare(key) else _dumps(key) for key in columns]
+    rows = [[_cell(r[key], missing) if key in r else missing for key in columns] for r in value]
     return "\n".join("\t".join(row) for row in [header, *rows])
 
 
 def decode(text: str) -> Any:
     """Inverse of ``encode``."""
-    if not text.startswith(_MARK + "\t"):
+    if not text.startswith(_MARK):
         return json.loads(text)
     header, *lines = text.split("\n")
-    columns = [json.loads(c) if c.startswith('"') else c for c in header.split("\t")[1:]]
+    mark, *names = header.split("\t")
+    missing = mark[len(_MARK):]
+    columns = [json.loads(name) if name.startswith('"') else name for name in names]
     records = []
     for line in lines:
         cells = line.split("\t")
         if len(cells) != len(columns):
             raise ValueError(f"expected {len(columns)} cells, found {len(cells)}")
-        records.append({k: _parse_cell(c) for k, c in zip(columns, cells) if c != ""})
+        records.append({k: _parse_cell(c) for k, c in zip(columns, cells) if c != missing})
     return records
 
 
