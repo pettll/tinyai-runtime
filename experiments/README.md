@@ -203,3 +203,18 @@ also claimed as nothing new. Unlike the naive Bayes family it **requires numpy**
 the driver's evaluation logic was not touched. Its training is deterministic by
 construction: zero initialisation, full batch, fixed step size and iteration
 cap, no sampling and no seed consumed.
+
+## normalisation_benchmark.py
+
+The step 5 experiment: which cheap transformations of an input lower its token
+count before a token-billed model, and what do they do to its meaning? It covers
+spelling repair, surface grammar, stop words, opaque encodings and structured
+payload formats. It needs Node.js for the tokenisers; no network at run time.
+
+```bash
+npm i --prefix /tmp/tok gpt-tokenizer@4.1.2 @anthropic-ai/tokenizer@0.0.4
+python experiments/normalisation_benchmark.py --tokeniser-dir /tmp/tok
+```
+
+The corrector lives in `tinyai.normalise`. Conclusions are in
+`docs/research.md`, section "Step 5".
