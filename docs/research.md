@@ -2192,3 +2192,103 @@ against indented JSON. Keep the safe corrector as an optional quality feature.
 Do not port to Rattle now. The run-time check already guarantees that no wrong
 output is returned, for 2.5 to 3.8 ms per 50 records, so a proof would remove a
 small cost at a large price. Next is 5d, model comprehension.
+
+## Step 5d: does a local model read the compact forms as well as JSON?
+
+### Question
+
+The compactor of Step 5c saves tokens only if the model still understands the
+result. Does a local model answer questions about the same records as well from
+compact JSON or a tab-separated table as from indented JSON?
+
+### Setup
+
+- **Models**: Qwen2.5-1.5B-Instruct and Qwen2.5-7B-Instruct, official GGUF files,
+  Q4_K_M, Apache-2.0. SHA-256 of the 1.5B file
+  `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`; of the two
+  7B files `dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db` and
+  `539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a`.
+- **Runtime**: llama-cpp-python 0.3.38, CPU only, 2 threads, on the Step 5
+  machine. Greedy decoding, at most 24 output tokens. Seed 20250922.
+- **Data**: ten payloads of 20 synthetic records, with CLINC150 test queries as
+  message text. Two fields (`refund`, `agent`) are each present on about half
+  of the records.
+
+### Method
+
+Each payload has 18 questions, asked in all three formats: six **lookup** (a
+field of a given id), six **reverse** (the id of a given message) and six
+**missing** (does this record have a value for a field; half yes, half no). That
+is 180 questions per format and model. The system prompt explains that an empty
+table cell means that the field is absent. Scoring is exact match after
+normalisation. Formats are compared with an exact McNemar test on paired
+answers. The questions, prompt and scoring were fixed before any full run. A
+one-payload trial of the 1.5B model came first, and the 7B model was added
+because that trial showed the smaller model near chance on "missing".
+
+### Results
+
+Correct answers. The p-values compare with indented JSON and are not adjusted
+for the number of comparisons.
+
+| model | question | indented JSON | compact JSON | table | p, compact | p, table |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1.5B | lookup (60) | 53 | 54 | 46 | 1.00 | 0.12 |
+| 1.5B | reverse (60) | 30 | 30 | 37 | 1.00 | 0.17 |
+| 1.5B | missing (60) | 30 | 30 | 33 | 1.00 | 0.65 |
+| 1.5B | **all (180)** | **113** | **114** | **116** | 1.00 | 0.78 |
+| 7B | lookup (60) | 59 | 56 | 60 | 0.25 | 1.00 |
+| 7B | reverse (60) | 51 | 54 | 56 | 0.45 | 0.23 |
+| 7B | missing (60) | 47 | 48 | 36 | 1.00 | **0.013** |
+| 7B | **all (180)** | **157** | **158** | **152** | 1.00 | 0.46 |
+
+| | indented JSON | compact JSON | table |
+| --- | --- | --- | --- |
+| mean prompt tokens | 1,253 | 815 (-34.9%) | 566 (-54.8%) |
+| mean time per question, 7B (s) | 4.43 | 3.43 | 2.80 |
+
+Of the 30 "missing" questions whose answer was yes, the 7B model got 19 right
+from indented JSON and 10 from the table. Of the 30 whose answer was no, it got
+28 and 26. The 1.5B model answered yes to every such question in both JSON forms,
+so its score of 30 there is chance.
+
+Raw results: `results/comprehension_benchmark-20261223T021407Z.json` (1.5B) and
+`results/comprehension_benchmark-20261223T031701Z.json` (7B).
+
+### Discussion
+
+**Observation.** Overall accuracy did not differ detectably between formats for
+either model. For finding a stated value, the 7B model was at least as accurate
+from the table (116 of 120) as from indented JSON (110 of 120), a difference
+within chance (p = 0.15).
+
+**Observation.** The 7B model was worse from the table at saying whether a field
+was present, mostly by answering no for a value that was there.
+
+**Interpretation.** JSON states an absence by leaving the name out and a presence
+by writing it next to the value. In a table the reader has to line up a cell
+with a distant header, across empty cells. That would explain the error, but the
+experiment does not isolate it.
+
+### Caveats
+
+- Twelve comparisons by question type were made (two models, two formats, three
+  types). With a Bonferroni correction over the three types for the 7B table, p
+  is 0.038; over all twelve it is not below 0.05. The effect needs replication.
+- "Not detectably different" is not "equal": 180 questions can miss a gap of
+  several points.
+- One model family, one quantisation, 20 records, flat data, one prompt. Larger
+  hosted models were not tested.
+- The 7B process was stopped by a restart and run again from the start. The
+  second run was killed for lack of memory after its last answer, while hashing
+  the model file; the saved answers were then reloaded to write the result
+  file. Peak memory in that file is therefore not that of the full run.
+
+### Conclusion and recommendation
+
+Compact JSON is the safe default: about 35 per cent fewer tokens with no loss
+seen in either model. The table saves more, about 55 per cent, and suits
+questions about values that are present. Avoid it where the answer depends on
+which fields are missing. Next: write an explicit marker such as `none` in empty
+cells, measure its token cost, and repeat the "missing" questions on new
+records.
