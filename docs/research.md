@@ -2083,3 +2083,112 @@ array bounds become proof obligations rather than run-time checks.
 - A proof cannot establish that a prediction is right. "bees" to "been" is
   well-typed and in bounds. Only measurement catches it.
 - A port is **PENDING** and has no measured benefit yet.
+
+## Steps 5b and 5c: a safe corrector and a lossless compactor
+
+### Question
+
+Step 5 found that the corrector damaged correct words and that intent accuracy
+did not show it. Can the input layer save tokens **without** that damage (5b),
+and can structured data be compacted losslessly for any input (5c)?
+
+### Setup and method
+
+Dataset, typo model, tokenisers, seed and hardware are those of Step 5. Base
+commit `796f740`, sources uncommitted at run time.
+
+- **5b.** `NoisyChannelSpeller` gained a `lexicon` (words that are never changed;
+  here the most frequent English words of `wordfreq` 3.1.1, code Apache-2.0,
+  data CC BY-SA 4.0) and `min_confidence`. The primary metric is the share of
+  words changed on clean text, an upper bound on damage because CLINC150
+  contains genuine typos. Rule, on validation only: lowest WER at a 0.10 typo
+  rate among settings that change at most 0.10% of clean words. Selected:
+  100,000 words, `min_confidence` 0 (clean change 0.088%, noisy WER 0.0150).
+- **5c.** `tinyai.compact.encode` proposes compact JSON and a tab-separated
+  table, decodes each, discards any that does not return the same value, and
+  keeps the cheapest. Payloads are synthetic, seeded, with real query text.
+
+The CLINC150 test queries had already been scored in Step 5, so this is their
+second use. The Step 5 inspection of test errors motivated 5b, so its test
+figures are not fully independent.
+
+### Results: corrector (test, mean of five typo seeds)
+
+| typo rate | WER raw | WER Step 5 | WER safe | accuracy raw | accuracy Step 5 | accuracy safe | `o200k_base` change, safe (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 0.0000 | 0.0073 | 0.0012 | 0.8751 | 0.8760 | 0.8753 | -0.1 |
+| 0.05 | 0.0248 | 0.0108 | 0.0077 | 0.8612 | 0.8745 | 0.8725 | -2.3 |
+| 0.10 | 0.0495 | 0.0137 | 0.0140 | 0.8479 | 0.8740 | 0.8709 | -4.2 |
+| 0.20 | 0.0994 | 0.0204 | 0.0266 | 0.8148 | 0.8709 | 0.8662 | -8.1 |
+
+On clean text the safe corrector made 38 distinct changes. Most are genuine
+repairs ("insurace", "brocoli", "thusday"). Some are still wrong: "jerkey" to
+"jersey", "caymans" to "cayman", "well's" to "wells".
+
+### Results: compactor (50 records, `o200k_base` tokens)
+
+| shape | indented JSON | compact JSON | table | chosen | change against indented (%) |
+| --- | --- | --- | --- | --- | --- |
+| flat, 5 fields | 2,300 | 1,402 | 819 | table | -64.4 |
+| sparse, up to 17 fields | 3,155 | 1,971 | 1,120 | table | -64.5 |
+| nested objects and lists | 5,578 | 2,910 | 2,541 | table | -54.4 |
+| every record has different keys | 2,202 | 1,402 | 1,863 | JSON | -36.3 |
+
+About 6,000 generated values, including control characters, lone surrogates and
+strings that look like numbers, round-tripped exactly. Encoding 50 records took
+2.5 to 3.8 ms, check included. Peak RSS 151 MB, mostly the word list.
+Raw results: `results/safe_normalisation_benchmark-20261223T014232Z.json`. A
+second run reproduced every non-timing value identically.
+
+### Discussion
+
+- The word list cut clean-text changes by a factor of six at a small cost in
+  repairs. There is a real trade-off: many typos of common words are themselves
+  words in a large list, so the full 319,938-word list repairs less.
+- `min_confidence` did not help. At every list size it raised noisy WER for
+  little or no gain in safety. A coverage query again beat a signal computed
+  from the output distribution, as in Step 2b.
+- The compactor's cost function counts characters, not tokens. It chose the
+  cheaper form in every `o200k_base` case. With the older `claude_legacy`
+  tokeniser it did not: for one or three small records the table was sometimes
+  1 to 3 tokens dearer than compact JSON. A caller can pass a token counter.
+
+### Caveats
+
+- No language model was called. Whether a model reads the table form as reliably
+  as JSON is **unknown**, and it is the question that decides whether 5c is
+  useful. It could not be tested here: the hosts that serve local model weights
+  were not reachable from the machine used.
+- Payloads and typos are synthetic. Current Claude token counts are unmeasured.
+
+### Rattle, from its repository
+
+This corrects the Step 5 note, which relied on an unofficial summary. Read at
+commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` (2026-12-17): the root,
+language, zlib and rounding READMEs and the official agent skill. Nothing was
+built or run. All claims below are the repository's own.
+
+- **Our round-trip property already exists there as a theorem.** Its zlib
+  example has `round_trip` with `ensures { result ≡ Some data.now }`, following
+  from the contracts of `compress` and `decompress`.
+- **Its key design transfers without the language.** Match-finding heuristics
+  need no specification, because they can emit output only through a checked
+  interface: a poor heuristic gives a larger stream, never a wrong one. 5c uses
+  that structure, with a run-time check in place of a proof.
+- **Floating point is within reach.** The rounding example proves seventeen
+  `f32` functions correctly rounded for every argument. Properties of
+  probabilities are therefore not ruled out, although the skill notes that the
+  default tactic does not know `f64`.
+- **Status.** Research preview, not maintained, not security audited, with known
+  holes. x86-64 Linux only.
+- **Cost.** Use needs 16 GiB of memory; building the compiler takes four to six
+  hours on 12 cores with 32 GiB. That is above this project's 12 GB limit, for
+  development rather than for the resulting program.
+
+### Conclusion and recommendation
+
+Keep the compactor: it is lossless by construction and saved 36 to 64 per cent
+against indented JSON. Keep the safe corrector as an optional quality feature.
+Do not port to Rattle now. The run-time check already guarantees that no wrong
+output is returned, for 2.5 to 3.8 ms per 50 records, so a proof would remove a
+small cost at a large price. Next is 5d, model comprehension.

@@ -74,3 +74,9 @@ To force re-download even if the file exists:
 ```bash
 python scripts/fetch_clinc150.py --force
 ```
+
+## wordfreq English word list (Step 5b)
+
+- **Source**: `wordfreq` 3.1.1 from PyPI, `top_n_list("en", n)`. Installed by the `experiments` extra and never committed.
+- **Licence**: code Apache-2.0; data redistributable under CC BY-SA 4.0, with attribution terms for its sources (read from the package's own metadata on 2026-12-22).
+- **Citation**: Robyn Speer (2022), rspeer/wordfreq v3.0, https://doi.org/10.5281/zenodo.7199437
