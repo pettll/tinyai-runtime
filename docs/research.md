@@ -1933,3 +1933,153 @@ of the *interface*.
 - **Peak RSS in the convergence check cannot be attributed per configuration**,
   because both fits ran in one process and the measurement is a monotonic
   process-wide peak.
+
+## Step 5: input normalisation before a token-billed model
+
+### Question
+
+Before text reaches a token-billed language model, which cheap CPU-only
+transformations lower its token count, and what do they do to its meaning? The
+decision: whether an input layer belongs in this project, and in which form.
+
+### Novelty, stated plainly
+
+None. The corrector is the textbook noisy-channel speller (edit-distance-1
+candidates, count-based language model). What is new to the project is the kind
+of predictor: `P(intended word | typed word, previous word)` is sequence-aware
+and its label space changes on every call. Step 3e asked for a family that is
+structurally distant from a bag of words.
+
+### Setup
+
+- **Data**: CLINC150, GitHub distribution, CC BY 3.0 Unported, SHA-256
+  `36923c3705a59e08fe9c3883d8bc2dd966ef93e22cb78ac41171782a698d56e0`, official
+  splits, in-scope only. 4,500 test queries.
+- **Typos**: synthetic. Each word of four or more letters receives one random
+  delete, transpose, replace or insert with probability 0, 0.05, 0.10 or 0.20.
+  Five typo seeds per non-zero rate; the tables show means.
+- **Tokenisers**: `o200k_base` and `cl100k_base` (`gpt-tokenizer` 4.1.2) and
+  `claude_legacy` (`@anthropic-ai/tokenizer` 0.0.4). The last is an old
+  published tokeniser. Counts for current Claude models were **not measured**.
+- **Hardware**: Intel Xeon 2.10 GHz, 2 cores, 8.4 GB RAM, Linux x86-64, Python
+  3.13.18, numpy 2.5.5. This is not the Apple M3 used in Steps 1 to 3, so timings
+  are not comparable with earlier steps.
+- **Commit**: base `bb44f75`, Step 5 sources uncommitted at the time. Base seed
+  20250921.
+
+### Method
+
+- `tinyai.normalise.NoisyChannelSpeller`, fitted on the 15,000 clean training
+  queries. Gate: a word seen in training is never touched (the free coverage
+  query recommended by Step 2b).
+- `min_count` in {1, 2, 5, 10} and `context_weight` in {0, 0.5, 0.9, 0.99} were
+  selected on validation by word error rate (WER) at a 0.10 typo rate. Selected:
+  `min_count` 2, `context_weight` 0.9 (validation WER 0.0155).
+- Meaning is checked with the locked Step 3c naive Bayes (alpha 0.05, clean
+  training data). It is a proxy for intent only, and is **not** a language model.
+- WER is the share of whitespace-separated words that differ from the original.
+
+### Results
+
+Spelling repair, `o200k_base` tokens over all 4,500 queries:
+
+| typo rate | tokens, raw | tokens, repaired | change (%) | accuracy, raw | accuracy, repaired | WER, raw | WER, repaired |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 39,509 | 39,417 | -0.2 | 0.8751 | 0.8760 | 0.0000 | 0.0073 |
+| 0.05 | 40,475 | 39,481 | -2.5 | 0.8612 | 0.8745 | 0.0248 | 0.0108 |
+| 0.10 | 41,436 | 39,551 | -4.5 | 0.8479 | 0.8740 | 0.0495 | 0.0137 |
+| 0.20 | 43,387 | 39,675 | -8.6 | 0.8148 | 0.8709 | 0.0994 | 0.0204 |
+
+The other two tokenisers agree to within 0.6 percentage points.
+
+Other transformations of the clean queries, `o200k_base`:
+
+| transformation | tokens | change (%) | accuracy |
+| --- | --- | --- | --- |
+| none | 39,509 | 0.0 | 0.8751 |
+| spelling, then surface grammar (capitals, apostrophes, final mark) | 43,636 | +10.4 | 0.8764 |
+| spelling, then stop words dropped | 24,928 | -36.9 | 0.8580 |
+| vowels dropped | 57,536 | +45.6 | 0.2369 |
+| hex | 155,532 | +293.7 | n/a |
+| base64 | 158,491 | +301.2 | n/a |
+| deflate, then base64, per query | 180,038 | +355.7 | n/a |
+
+All 4,500 queries joined into one document: 43,986 tokens plain and 43,618 as
+deflate plus base64 (-0.8%). With `cl100k_base` the same change is +2.8%.
+
+Fifty records with four fields, same content:
+
+| format | `o200k_base` tokens | change (%) |
+| --- | --- | --- |
+| JSON, two-space indent | 2,078 | 0.0 |
+| JSON, compact | 1,279 | -38.4 |
+| TSV with a header row | 842 | -59.5 |
+
+Compact JSON and TSV were both checked to round-trip exactly.
+
+Cost of the corrector: 4,987 words and 30,585 stored counts, 0.08 s to fit, 85
+and 109 us per query warm in two runs. Peak RSS for the whole driver was 67.5 MB.
+Raw results: `results/normalisation_benchmark-20261223T012256Z.json`. A second
+run reproduced every non-timing value identically.
+
+### Discussion
+
+**Observation.** Spelling repair saved 2.5 to 8.6 per cent of tokens on noisy
+input and next to nothing on clean input. It recovered most of the accuracy the
+typos had cost: at a 0.20 rate, 0.0561 of the 0.0603 lost.
+
+**Observation.** Surface grammar polishing cost 10.4 per cent more tokens.
+Capitals, apostrophes and punctuation are extra symbols.
+
+**Observation.** Every opaque encoding of short text cost about four times the
+tokens. Even one long document barely broke even.
+
+**Interpretation.** A tokeniser is already a compressor fitted to ordinary text.
+Removing redundancy a tokeniser exploits makes the text look like noise to it,
+so character-level density and token-level density point in opposite directions.
+Structural redundancy (indentation, repeated field names) is different: the
+tokeniser has to spend tokens on it every time, so removing it pays.
+
+**A failure the proxy hid.** On clean text the corrector changed 270 words.
+Inspection showed some genuine repairs ("insurace" to "insurance") and many
+false ones: "bees" to "been", "woman" to "roman", "auspicious" to "suspicious".
+Accuracy still rose by 0.0009, because intent classification rarely depends on
+the damaged word. Intent accuracy is therefore not enough evidence that meaning
+is preserved, and this corrector is not safe to place in front of a model.
+
+### Caveats
+
+- Typos are synthetic and at most one per word. Real typing errors differ.
+- The corrector knows only the 4,987 words of its training split.
+- No language model was called. Answer quality and output tokens are unmeasured,
+  so the stop-word result (-36.9%) shows cost, not that answers survive it.
+- Fifty flat records favour TSV. Nested or sparse data would not.
+- CLINC150 queries are lower-case and mostly unpunctuated, which exaggerates the
+  relative cost of polishing.
+
+### Conclusion and recommendation
+
+An input layer is worth having, but mainly as **structural compaction**, not as
+grammar correction or encoding. Lossless reformatting of structured payloads
+saved 38 to 60 per cent here. Spelling repair is a quality feature with a small
+token saving on noisy input. Do not pursue binary-to-text encodings.
+
+Next: give the corrector a broad dictionary and a "keep" option and measure the
+false-correction rate directly; then test the layer against a real local model.
+
+### Relation to Rattle
+
+Rattle is a verified systems language. Only an unofficial summary was read
+(https://rattlelang.net/, a copy retrieved on 2026-12-22); its repository was
+not inspected and nothing was built or run. According to that page, functions
+carry `requires` and `ensures` contracts that the compiler must prove, and
+array bounds become proof obligations rather than run-time checks.
+
+- The overlap is in **verification**, not in bytes. This project's bytes are the
+  data being predicted. Rattle's are those of the compiled executable.
+- Step 5 supplies a concrete candidate property: `decode(encode(x)) == x` for a
+  lossless compactor. The benchmark tests it on 50 records; a proof would cover
+  every input. The existing bit and byte round trips have the same shape.
+- A proof cannot establish that a prediction is right. "bees" to "been" is
+  well-typed and in bounds. Only measurement catches it.
+- A port is **PENDING** and has no measured benefit yet.

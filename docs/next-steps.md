@@ -152,6 +152,18 @@ Test of the abstraction: one `predict()` contract should accommodate a PPM-style
 - [ ] **PENDING** Define what `uncertainty` means in a `Prediction` result (entropy of the distribution versus one minus the top probability) before adding the type. See `docs/concepts.md`, section 1.
 - [ ] **PENDING** Choose between Phase 2 (tiny neural bit predictor) and Phase 3 (uncertainty-based refinement) based on Step 1 and Step 2 results. Step 1 argues against a flat neural bit predictor.
 
+## Step 5: input normalisation before a token-billed model
+
+Requested by the user on 2026-12-22: a layer in front of a language model that sanitises, repairs or re-encodes input to save tokens. It fits the project because spelling repair is `P(intended word | typed word, previous word)`, the third, structurally distant predictor family that Step 3e asked for.
+
+- [x] **DONE** `tinyai.normalise` (noisy-channel speller, established technique, stdlib only) with 8 tests; `experiments/normalisation_benchmark.py`; `scripts/count_tokens.mjs` for real tokeniser counts.
+- [x] **DONE** Benchmark on CLINC150, run twice, all non-timing values identical. `o200k_base` tokens: spelling repair -2.5% to -8.6% on noisy input and -0.2% on clean; surface grammar +10.4%; base64 +301.2%; compact JSON -38.4% and TSV -59.5% against indented JSON. See `docs/research.md`, Step 5.
+- [x] **DONE** Interface evidence for Step 4: `predict` returning `DecisionResult` carried a label space that changes on every call, but `fit(examples, labels)` did not apply, because there is no declared label space. The core contract from Step 3e therefore needs `fit` to be family-specific or `labels` to be optional.
+- [ ] **PENDING** 5b: false corrections. The corrector damages correct but unseen words ("bees" to "been") and intent accuracy does not reveal it. Add a broad, licensed word list and a "keep" candidate, and report the false-correction rate as a primary metric.
+- [ ] **PENDING** 5c: a structural compactor (JSON to compact JSON or a table) with `decode(encode(x)) == x` tested on generated inputs, including nested and sparse records.
+- [ ] **PENDING** 5d: measure answer quality with a real local model. No claim that a language model tolerates any of these transformations until this exists.
+- [ ] **PENDING** Optional: prove the round-trip property in Rattle (x86-64 Linux only, according to an unofficial guide). Read its repository first.
+
 ## Work log
 
 - 2026-09-21: repository initialised, first commit pushed to a private GitHub repository.
@@ -173,3 +185,4 @@ Test of the abstraction: one `predict()` contract should accommodate a PPM-style
 - 2026-09-22: step 3c done. Interface and design constraints fixed first, then the naive-Bayes baseline implemented. An independent rerun reproduced 131 non-timing benchmark values exactly and confirmed a one-off test failure did not reproduce (a file-write race between two parallel runs, not a code bug).
 - 2026-09-22: step 3d done. Design constraint fixed first (structurally different from a count model); softmax regression implemented and integrated into the existing driver with a minimal diff, and reproducibility checked. The full diff was read to confirm the driver change was minimal, the tests run, and the reported numbers spot-checked arithmetically.
 - 2026-09-22: step 3e done, closing the Step 3 benchmark. Five required elements fixed first (comparison table, convergence re-check, three-tier interface analysis, abstraction-validity/quality separation, external context); a diagnostic convergence check ran on the already-locked 3d configuration (not a new selection), and the CLINC150 paper citation was verified from the ACL Anthology and arXiv. Every reported number was cross-checked against the raw JSON.
+- 2026-12-22: step 5 defined by the user and its first benchmark completed. Negative results recorded: grammar polishing and opaque encodings cost tokens rather than saving them. 134 tests pass. Rattle compared from an unofficial summary only.
