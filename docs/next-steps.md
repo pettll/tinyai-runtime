@@ -172,7 +172,7 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - [x] **DONE** Command and function: wrapped record lists, exact-input checks, `--decode`, `--stats`, layout choice. 27% to 49% fewer `o200k_base` tokens as compact JSON and 40% to 68% as a table on synthetic API-shaped payloads.
 - [x] **DONE** 6b: nested objects as dotted columns, `--dotted`. Nested orders take 77% fewer `o200k_base` tokens than indented JSON (TOON 4.4.0: 74%), and 76% with gaps in the records (TOON: 34%). The 7B model read nested values as well as from compact JSON (105 against 104 of 120), so the rule fixed in `7b6baf0` is met, but it stays off by default: that model missed 10 of 11 optional fields that were present, and the 1.5B model read these tables badly. See `docs/research.md`.
 - [x] **DONE** Survey of current work on token cost: `docs/related-work-context-cost.md`.
-- [ ] **PENDING** 7 (proposed, needs the user's decision): an `extract` primitive that returns positions instead of text, tested with an open span model such as GLiNER2 on a CPU against a local language model writing JSON. Check the model licence first.
+- [ ] **IN PROGRESS** 7: an `extract` primitive that returns positions instead of text (approved by the user on 2026-12-23). `tinyai.tagger` and GLiNER2 (Apache-2.0) against Qwen2.5 writing JSON, on SNIPS requests (CC0). Options, primary comparison and decision rule are fixed in `experiments/extract_benchmark.py` before any test request is run.
 - [ ] **PENDING** 6c: real payloads and a large hosted model, including whether a model reads the wrapped form. Needs an API key.
 - [ ] **PENDING** 6d: decide whether to publish the package.
 
