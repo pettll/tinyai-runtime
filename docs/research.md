@@ -2468,3 +2468,101 @@ the plan in the cautious direction and is recorded as such.
   size only; no model was asked to read it here.
 - Gaps in the payloads were set by the author at a quarter of records. The gain
   over TOON depends on how common gaps are in real data.
+
+## Step 7: point at the answer, or write it out?
+
+### Question
+
+Can a model that marks where a value is replace a language model that writes the
+value out? The question follows Landmark (see
+`docs/related-work-context-cost.md`), which was not tested: it is a hosted
+product. An open model of the same kind was used instead.
+
+### Setup and method
+
+Task: given a request and its kind, return the value of each field. Data: SNIPS
+custom intents (CC0), seven kinds, 210 test requests with 553 marked values.
+
+| system | what it returns | trained on these labels |
+| --- | --- | --- |
+| tagger (`tinyai.tagger`) | positions | yes, 13,710 requests |
+| GLiNER2 base, 208M parameters | positions | no |
+| Qwen2.5 1.5B and 7B, Q4_K_M | JSON text | no |
+
+The zero-shot systems saw the same field names and descriptions. Options were
+chosen on development requests from the training files. The options, the primary
+comparison and the rule were committed in `02656fc` before any test request was
+run. A value is right only if it equals the marked words, ignoring case.
+
+"Checked" drops each value that does not appear in the request. It costs nothing
+and was the pre-set way to score the language model in the primary comparison.
+
+### Results
+
+| system | F1 | precision | recall | values not in the text | median s per request | peak RSS |
+| --- | --- | --- | --- | --- | --- | --- |
+| tagger | 0.956 | 0.957 | 0.955 | 0 of 552 | 0.0003 | 85 MiB |
+| GLiNER2 base | 0.701 | 0.704 | 0.698 | 0 of 548 | 0.24 | 2,433 MiB |
+| Qwen2.5 7B | 0.723 | 0.666 | 0.790 | 84 of 656 | 18.0 | 6,085 MiB |
+| Qwen2.5 7B, checked | 0.777 | 0.764 | 0.790 | 0 of 572 | 18.0 | 6,085 MiB |
+| Qwen2.5 1.5B | 0.464 | 0.347 | 0.698 | 522 of 1,111 | 6.3 | 2,226 MiB |
+| Qwen2.5 1.5B, checked | 0.676 | 0.655 | 0.698 | 0 of 589 | 6.3 | 2,226 MiB |
+
+Two CPU cores, Intel Xeon 2.10 GHz. The tagger holds 166,568 weights and trained
+in 46 s. The language models wrote 54 (7B) and 65 (1.5B) tokens per request; the
+other two wrote none.
+
+**Primary.** GLiNER2 minus the checked 7B model: -0.076 (95% interval -0.115 to
+-0.036). **The rule is not met**: GLiNER2 is 76 times faster, which passes, but
+7.6 points behind, and the limit was 5.
+
+Secondary: against the unchecked 7B model the difference is -0.022 (-0.062 to
++0.019). The check itself is worth 5.4 points to the 7B model and 21.2 to the
+1.5B model.
+
+### Exploratory: how many labels does the tagger need?
+
+`experiments/tagger_curve.py`, not planned beforehand. Mean F1 over five random
+subsets, same test requests:
+
+| labelled requests per kind | 5 | 10 | 20 | 50 | 100 | 200 | 500 | 1,000 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| F1 | 0.329 | 0.454 | 0.607 | 0.728 | 0.816 | 0.881 | 0.919 | 0.938 |
+
+It passes GLiNER2 at about 50 and the checked 7B model between 50 and 100.
+
+### Discussion
+
+**Observation.** With labels, a predictor with fewer than 200,000 weights beat a
+7B language model on this task by 18 points, in about a third of a millisecond.
+
+**Observation.** Without labels, the pointing model did not match the 7B model.
+
+**Observation.** On development data GLiNER2 scored between 0.59 and 0.75
+depending only on how the fields were presented, and returned nothing for one
+vaguely named schema.
+
+**Interpretation.** Part of the tagger's lead is knowledge of this dataset's
+conventions: whether "osteria restaurant" is one value or two, for instance. No
+zero-shot system can know that. The comparison shows what labels are worth here,
+not that perceptrons understand more than language models.
+
+### Caveats
+
+- Test requests resemble the training requests. Other wording would be harder.
+- The language models saw no examples. A few in the prompt might help them.
+- "Not in the text" includes rewording, such as "tune" to "song", as well as
+  plain inventions.
+- Short requests, one record each. Landmark is sold for long documents with many
+  records, which this does not test.
+- The 7B option was chosen on 35 development requests and reused for the 1.5B.
+- The tagger is told the kind of request. In use, that has to be predicted first.
+
+### Decision
+
+Do not add GLiNER2 to the runtime. Keep `tinyai.tagger` as the reference
+`extract` predictor where about 100 labelled examples per kind exist. Always
+check a language model's extracted values against the source.
+
+Raw results: `results/extract_benchmark-*-20261223T*.json` and
+`results/tagger_curve-20261223T224958Z.json`.

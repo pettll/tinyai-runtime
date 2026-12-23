@@ -29,6 +29,7 @@ Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of 
 | 2026-12-23 | | 5d | Comprehension test on Qwen2.5 1.5B and 7B. Overall accuracy did not differ detectably between formats; the 7B model was worse from the table at saying whether a field was present | `results/comprehension_benchmark-20261223T021407Z.json`, `results/comprehension_benchmark-20261223T031701Z.json` | none |
 | 2026-12-23 | | 5e, 6 | Pre-registered repeat of 5d on new records: the table was not detectably worse than compact JSON, writing 'none' did not help the 7B model, and the gap to indented JSON appeared again. `tinyai-compact` command added | `d9f4d18`; `results/missing_benchmark-20261223T132227Z.json`, `results/missing_benchmark-20261223T140203Z.json` | none |
 | 2026-12-23 | | 6b | Dotted columns for nested fields: about level with TOON in size on uniform records and much shorter on records with gaps. The 7B model read nested values as well as from compact JSON but missed optional fields that were present, so the option is off by default. Related-work survey added | `7b6baf0`; `results/nested_benchmark-20261223T185451Z.json`, `results/nested_benchmark-20261223T200431Z.json` | none |
+| 2026-12-23 | | 7 | Field extraction by position against JSON written by a language model. The open span model GLiNER2 was 7.6 points behind Qwen2.5 7B and did not meet the rule. A perceptron tagger trained on labels scored F1 0.956 | `02656fc`; `results/extract_benchmark-*-20261223T*.json`, `results/tagger_curve-20261223T224958Z.json` | none |
 
 ## Articles
 
