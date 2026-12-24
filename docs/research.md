@@ -2773,7 +2773,7 @@ right (59 per cent), against 84 per cent of all real requests. The 7B model got
 the large one too.
 
 **Observation.** Handing over only the refused requests did help real ones: 12 of
-13 were given a kind again, for +0.4 points of F1 (0.1 to 0.9). It also let in 8
+13 were given a kind again, 10 of them the right one, for +0.4 points of F1 (0.1 to 0.9). It also let in 8
 off-topic requests that the reader had rightly refused, such as "watch the fbi".
 
 **Interpretation.** Being unsure is a reason to ask someone better at the task,
