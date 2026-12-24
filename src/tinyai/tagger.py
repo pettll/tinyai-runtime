@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 import random
 import re
-from typing import Mapping, NamedTuple, Sequence
+from typing import Any, Mapping, NamedTuple, Sequence
 
 _WORD = re.compile(r"\w+(?:['\u2019]\w+)*|[^\w\s]")
 _START = "<s>"
@@ -125,6 +125,16 @@ class SpanTagger:
             elif tag[0] == "I":
                 spans[-1] = spans[-1]._replace(end=end)
         return spans
+
+    def state(self) -> dict[str, object]:
+        """Everything ``predict`` needs, ready for JSON."""
+        return {"labels": self.labels, "weights": {n: {t: round(v, 4) for t, v in row.items()} for n, row in self._weights.items()}}
+
+    @classmethod
+    def from_state(cls, state: Mapping[str, Any]) -> "SpanTagger":
+        model = cls()
+        model.labels, model._weights = list(state["labels"]), {n: dict(row) for n, row in state["weights"].items()}
+        return model
 
     @property
     def parameters(self) -> int:
