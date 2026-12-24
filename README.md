@@ -402,6 +402,26 @@ length in characters; pass `cost=` a token counter to optimise for one model.
 If you will ask a model which fields are **missing**, send indented JSON: a 7B
 model was worse at that from the shorter forms (`docs/research.md`, Step 5e).
 
+## Read requests without a language model
+
+`tinyai-read` says what kind of request a text is and pulls out its details. You
+train it on your own examples, one JSON object per line, with `null` as the kind
+of anything off-topic:
+
+```json
+{"text": "weather in Leeds", "kind": "weather", "fields": {"city": "Leeds"}}
+{"text": "how old is the moon", "kind": null}
+```
+
+```bash
+tinyai-read model.json --train examples.jsonl
+tinyai-read model.json "weather in Derby"
+```
+
+It needs a few hundred examples of each kind to do well. In our test it read a
+request in under a millisecond, but refused 2.7% of requests it should have taken,
+so send what it refuses somewhere else (`docs/research.md`, Step 7c).
+
 ## Engineering philosophy
 
 Prefer:

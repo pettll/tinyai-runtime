@@ -31,6 +31,7 @@ Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of 
 | 2026-12-23 | | 6b | Dotted columns for nested fields: about level with TOON in size on uniform records and much shorter on records with gaps. The 7B model read nested values as well as from compact JSON but missed optional fields that were present, so the option is off by default. Related-work survey added | `7b6baf0`; `results/nested_benchmark-20261223T185451Z.json`, `results/nested_benchmark-20261223T200431Z.json` | none |
 | 2026-12-23 | | 7 | Field extraction by position against JSON written by a language model. The open span model GLiNER2 was 7.6 points behind Qwen2.5 7B and did not meet the rule. A perceptron tagger trained on labels scored F1 0.956 | `02656fc`; `results/extract_benchmark-*-20261223T*.json`, `results/tagger_curve-20261223T224958Z.json` | none |
 | 2026-12-23 | | 7b | Ten labelled examples in the prompt raised Qwen2.5 7B from F1 0.777 to 0.895, still 6.1 points behind the tagger trained on all labels. Corrects the number of labels the tagger needs: 200 to 500 per kind | `c23e043`; `results/fewshot_benchmark-*-20261224T001720Z.json` | none |
+| 2026-12-23 | | 7c | First composition of two predictors: `tinyai.reader` picks the kind of request and marks its fields. Two of the three parts of the rule were met; it refused 2.7% of real requests against a limit of 2% | `493a7b5`; `results/pipeline_benchmark-*-20261224T*.json` | none |
 
 ## Articles
 

@@ -2621,3 +2621,101 @@ it to leave out absent fields: 21 tokens per reply against 54.
 
 With few labels, put them in the prompt of a language model. With several hundred
 per kind, train the tagger: it is better here and about 30,000 times faster.
+
+## Step 7c: two small predictors doing one job
+
+### Question
+
+Every result so far is about one predictor. Can two be joined into something that
+does a whole job, and what does joining them cost?
+
+### Setup and method
+
+`tinyai.reader` picks the kind of request with naive Bayes over words and pairs of
+neighbouring words, then marks the fields with the tagger for that kind. It
+answers "none" when the classifier chooses the off-topic class or is less than
+0.6 confident, or when the tagger finds nothing in a kind that nearly always has
+a field.
+
+Tested on the 487 SNIPS validation requests whose text was not used in Steps 7
+and 7b, and on the 1,000 `oos_test` requests of CLINC150, about subjects in no
+training data. Options were chosen on 700 other real requests and 200 other
+off-topic ones. Word pairs, the confidence limit and the agreement check were
+added while looking at that practice data. Everything was then fixed in
+`493a7b5`.
+
+### Results
+
+| part of the rule | limit | result | met |
+| --- | --- | --- | --- |
+| field F1 lost to a wrong or refused kind | less than 2 points | 1.1 (0.941 to 0.929) | yes |
+| off-topic requests refused | at least 90% | 94.8% (95% interval 93.2 to 96.0) | yes |
+| real requests refused | at most 2% | 2.7% (13 of 487; 1.6 to 4.5) | **no** |
+
+**The rule is not met**, because of its third part. On practice data that figure
+was 1.6 per cent, so the options were set too close to the limit.
+
+The kind was right for 469 of 487 requests (96.3 per cent), and the kind and
+every field for 408 (83.8 per cent).
+
+| use on two cores of an Intel Xeon 2.10 GHz | |
+| --- | --- |
+| median time per request | 0.35 ms (slowest 1 per cent: above 1.6 ms) |
+| start, including loading the model | 0.2 s |
+| peak RSS | 80 MiB |
+| saved model | 6.1 MB (1.2 MB compressed) |
+| training | 62 s, 13,702 labelled and 13,800 off-topic requests |
+
+The `use` block of the raw file gives 268 MiB for RSS. That is an artefact: the
+child process inherited the high-water mark of its parent. 80 MiB was measured
+from a shell, twice.
+
+**Against a language model** (secondary). Qwen2.5 7B did the whole job in one
+prompt with ten examples per kind, on 70 of the real requests and 30 off-topic:
+
+| | reader | Qwen2.5 7B, checked |
+| --- | --- | --- |
+| field F1 | 0.928 | 0.758 |
+| kind right (70) | 65 | 68 |
+| real requests refused (70) | 3 | 0 |
+| off-topic refused (30) | 28 | 26 |
+| median time per request | 0.4 ms | 10.4 s |
+
+F1 difference +0.169 (95% interval 0.095 to 0.250).
+
+**Against one tagger for all kinds** (secondary). A single tagger with no
+classifier reached F1 0.939, slightly above the reader's 0.929.
+
+### Discussion
+
+**Observation.** Joining the two cost 1.1 points of F1.
+
+**Observation.** On practice data, asking the tagger to confirm the classifier
+raised refusals of off-topic requests at a similar cost in real ones. Two weak
+predictors checking each other did better than the first one alone.
+
+**Observation.** The classifier did not improve the fields: one tagger for
+everything did as well. What it adds is the name of the kind and the ability to
+refuse.
+
+**Observation.** Most refused real requests look like ordinary conversation, such
+as "Can you find me, Hey Man?". Some accepted off-topic ones were about films,
+such as "what movies are available", which a cinema tool might want.
+
+### Caveats
+
+- SNIPS requests resemble its training requests. People would phrase things in
+  ways it has not seen.
+- Real and off-topic requests come from two datasets, so part of the separation
+  may be style rather than subject.
+- The 7B model used one untuned prompt with field names and no descriptions. In
+  Step 7b, told the kind and given descriptions, it reached 0.895 on other
+  requests. A better prompt would probably narrow the gap.
+- The reader needed thousands of labelled requests; the 7B model had 80 examples.
+
+### Conclusion
+
+The composition works well enough to use where a wrong refusal is cheap, for
+example when a refused request goes to a person or a larger model. It is not yet
+good enough to refuse on its own. The next test should be that hand-over: small
+predictors first, a large model only when they decline.
