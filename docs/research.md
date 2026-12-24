@@ -1933,3 +1933,862 @@ of the *interface*.
 - **Peak RSS in the convergence check cannot be attributed per configuration**,
   because both fits ran in one process and the measurement is a monotonic
   process-wide peak.
+
+## Step 5: input normalisation before a token-billed model
+
+### Question
+
+Before text reaches a token-billed language model, which cheap CPU-only
+transformations lower its token count, and what do they do to its meaning? The
+decision: whether an input layer belongs in this project, and in which form.
+
+### Novelty, stated plainly
+
+None. The corrector is the textbook noisy-channel speller (edit-distance-1
+candidates, count-based language model). What is new to the project is the kind
+of predictor: `P(intended word | typed word, previous word)` is sequence-aware
+and its label space changes on every call. Step 3e asked for a family that is
+structurally distant from a bag of words.
+
+### Setup
+
+- **Data**: CLINC150, GitHub distribution, CC BY 3.0 Unported, SHA-256
+  `36923c3705a59e08fe9c3883d8bc2dd966ef93e22cb78ac41171782a698d56e0`, official
+  splits, in-scope only. 4,500 test queries.
+- **Typos**: synthetic. Each word of four or more letters receives one random
+  delete, transpose, replace or insert with probability 0, 0.05, 0.10 or 0.20.
+  Five typo seeds per non-zero rate; the tables show means.
+- **Tokenisers**: `o200k_base` and `cl100k_base` (`gpt-tokenizer` 4.1.2) and
+  `claude_legacy` (`@anthropic-ai/tokenizer` 0.0.4). The last is an old
+  published tokeniser. Counts for current Claude models were **not measured**.
+- **Hardware**: Intel Xeon 2.10 GHz, 2 cores, 8.4 GB RAM, Linux x86-64, Python
+  3.13.18, numpy 2.5.5. This is not the Apple M3 used in Steps 1 to 3, so timings
+  are not comparable with earlier steps.
+- **Commit**: base `bb44f75`, Step 5 sources uncommitted at the time. Base seed
+  20250921.
+
+### Method
+
+- `tinyai.normalise.NoisyChannelSpeller`, fitted on the 15,000 clean training
+  queries. Gate: a word seen in training is never touched (the free coverage
+  query recommended by Step 2b).
+- `min_count` in {1, 2, 5, 10} and `context_weight` in {0, 0.5, 0.9, 0.99} were
+  selected on validation by word error rate (WER) at a 0.10 typo rate. Selected:
+  `min_count` 2, `context_weight` 0.9 (validation WER 0.0155).
+- Meaning is checked with the locked Step 3c naive Bayes (alpha 0.05, clean
+  training data). It is a proxy for intent only, and is **not** a language model.
+- WER is the share of whitespace-separated words that differ from the original.
+
+### Results
+
+Spelling repair, `o200k_base` tokens over all 4,500 queries:
+
+| typo rate | tokens, raw | tokens, repaired | change (%) | accuracy, raw | accuracy, repaired | WER, raw | WER, repaired |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 39,509 | 39,417 | -0.2 | 0.8751 | 0.8760 | 0.0000 | 0.0073 |
+| 0.05 | 40,475 | 39,481 | -2.5 | 0.8612 | 0.8745 | 0.0248 | 0.0108 |
+| 0.10 | 41,436 | 39,551 | -4.5 | 0.8479 | 0.8740 | 0.0495 | 0.0137 |
+| 0.20 | 43,387 | 39,675 | -8.6 | 0.8148 | 0.8709 | 0.0994 | 0.0204 |
+
+The other two tokenisers agree to within 0.6 percentage points.
+
+Other transformations of the clean queries, `o200k_base`:
+
+| transformation | tokens | change (%) | accuracy |
+| --- | --- | --- | --- |
+| none | 39,509 | 0.0 | 0.8751 |
+| spelling, then surface grammar (capitals, apostrophes, final mark) | 43,636 | +10.4 | 0.8764 |
+| spelling, then stop words dropped | 24,928 | -36.9 | 0.8580 |
+| vowels dropped | 57,536 | +45.6 | 0.2369 |
+| hex | 155,532 | +293.7 | n/a |
+| base64 | 158,491 | +301.2 | n/a |
+| deflate, then base64, per query | 180,038 | +355.7 | n/a |
+
+All 4,500 queries joined into one document: 43,986 tokens plain and 43,618 as
+deflate plus base64 (-0.8%). With `cl100k_base` the same change is +2.8%.
+
+Fifty records with four fields, same content:
+
+| format | `o200k_base` tokens | change (%) |
+| --- | --- | --- |
+| JSON, two-space indent | 2,078 | 0.0 |
+| JSON, compact | 1,279 | -38.4 |
+| TSV with a header row | 842 | -59.5 |
+
+Compact JSON and TSV were both checked to round-trip exactly.
+
+Cost of the corrector: 4,987 words and 30,585 stored counts, 0.08 s to fit, 85
+and 109 us per query warm in two runs. Peak RSS for the whole driver was 67.5 MB.
+Raw results: `results/normalisation_benchmark-20261223T012256Z.json`. A second
+run reproduced every non-timing value identically.
+
+### Discussion
+
+**Observation.** Spelling repair saved 2.5 to 8.6 per cent of tokens on noisy
+input and next to nothing on clean input. It recovered most of the accuracy the
+typos had cost: at a 0.20 rate, 0.0561 of the 0.0603 lost.
+
+**Observation.** Surface grammar polishing cost 10.4 per cent more tokens.
+Capitals, apostrophes and punctuation are extra symbols.
+
+**Observation.** Every opaque encoding of short text cost about four times the
+tokens. Even one long document barely broke even.
+
+**Interpretation.** A tokeniser is already a compressor fitted to ordinary text.
+Removing redundancy a tokeniser exploits makes the text look like noise to it,
+so character-level density and token-level density point in opposite directions.
+Structural redundancy (indentation, repeated field names) is different: the
+tokeniser has to spend tokens on it every time, so removing it pays.
+
+**A failure the proxy hid.** On clean text the corrector changed 270 words.
+Inspection showed some genuine repairs ("insurace" to "insurance") and many
+false ones: "bees" to "been", "woman" to "roman", "auspicious" to "suspicious".
+Accuracy still rose by 0.0009, because intent classification rarely depends on
+the damaged word. Intent accuracy is therefore not enough evidence that meaning
+is preserved, and this corrector is not safe to place in front of a model.
+
+### Caveats
+
+- Typos are synthetic and at most one per word. Real typing errors differ.
+- The corrector knows only the 4,987 words of its training split.
+- No language model was called. Answer quality and output tokens are unmeasured,
+  so the stop-word result (-36.9%) shows cost, not that answers survive it.
+- Fifty flat records favour TSV. Nested or sparse data would not.
+- CLINC150 queries are lower-case and mostly unpunctuated, which exaggerates the
+  relative cost of polishing.
+
+### Conclusion and recommendation
+
+An input layer is worth having, but mainly as **structural compaction**, not as
+grammar correction or encoding. Lossless reformatting of structured payloads
+saved 38 to 60 per cent here. Spelling repair is a quality feature with a small
+token saving on noisy input. Do not pursue binary-to-text encodings.
+
+Next: give the corrector a broad dictionary and a "keep" option and measure the
+false-correction rate directly; then test the layer against a real local model.
+
+### Relation to Rattle
+
+Rattle is a verified systems language. Only an unofficial summary was read
+(https://rattlelang.net/, a copy retrieved on 2026-12-22); its repository was
+not inspected and nothing was built or run. According to that page, functions
+carry `requires` and `ensures` contracts that the compiler must prove, and
+array bounds become proof obligations rather than run-time checks.
+
+- The overlap is in **verification**, not in bytes. This project's bytes are the
+  data being predicted. Rattle's are those of the compiled executable.
+- Step 5 supplies a concrete candidate property: `decode(encode(x)) == x` for a
+  lossless compactor. The benchmark tests it on 50 records; a proof would cover
+  every input. The existing bit and byte round trips have the same shape.
+- A proof cannot establish that a prediction is right. "bees" to "been" is
+  well-typed and in bounds. Only measurement catches it.
+- A port is **PENDING** and has no measured benefit yet.
+
+## Steps 5b and 5c: a safe corrector and a lossless compactor
+
+### Question
+
+Step 5 found that the corrector damaged correct words and that intent accuracy
+did not show it. Can the input layer save tokens **without** that damage (5b),
+and can structured data be compacted losslessly for any input (5c)?
+
+### Setup and method
+
+Dataset, typo model, tokenisers, seed and hardware are those of Step 5. Base
+commit `796f740`, sources uncommitted at run time.
+
+- **5b.** `NoisyChannelSpeller` gained a `lexicon` (words that are never changed;
+  here the most frequent English words of `wordfreq` 3.1.1, code Apache-2.0,
+  data CC BY-SA 4.0) and `min_confidence`. The primary metric is the share of
+  words changed on clean text, an upper bound on damage because CLINC150
+  contains genuine typos. Rule, on validation only: lowest WER at a 0.10 typo
+  rate among settings that change at most 0.10% of clean words. Selected:
+  100,000 words, `min_confidence` 0 (clean change 0.088%, noisy WER 0.0150).
+- **5c.** `tinyai.compact.encode` proposes compact JSON and a tab-separated
+  table, decodes each, discards any that does not return the same value, and
+  keeps the cheapest. Payloads are synthetic, seeded, with real query text.
+
+The CLINC150 test queries had already been scored in Step 5, so this is their
+second use. The Step 5 inspection of test errors motivated 5b, so its test
+figures are not fully independent.
+
+### Results: corrector (test, mean of five typo seeds)
+
+| typo rate | WER raw | WER Step 5 | WER safe | accuracy raw | accuracy Step 5 | accuracy safe | `o200k_base` change, safe (%) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 0.0000 | 0.0073 | 0.0012 | 0.8751 | 0.8760 | 0.8753 | -0.1 |
+| 0.05 | 0.0248 | 0.0108 | 0.0077 | 0.8612 | 0.8745 | 0.8725 | -2.3 |
+| 0.10 | 0.0495 | 0.0137 | 0.0140 | 0.8479 | 0.8740 | 0.8709 | -4.2 |
+| 0.20 | 0.0994 | 0.0204 | 0.0266 | 0.8148 | 0.8709 | 0.8662 | -8.1 |
+
+On clean text the safe corrector made 38 distinct changes. Most are genuine
+repairs ("insurace", "brocoli", "thusday"). Some are still wrong: "jerkey" to
+"jersey", "caymans" to "cayman", "well's" to "wells".
+
+### Results: compactor (50 records, `o200k_base` tokens)
+
+| shape | indented JSON | compact JSON | table | chosen | change against indented (%) |
+| --- | --- | --- | --- | --- | --- |
+| flat, 5 fields | 2,300 | 1,402 | 819 | table | -64.4 |
+| sparse, up to 17 fields | 3,155 | 1,971 | 1,120 | table | -64.5 |
+| nested objects and lists | 5,578 | 2,910 | 2,541 | table | -54.4 |
+| every record has different keys | 2,202 | 1,402 | 1,863 | JSON | -36.3 |
+
+About 6,000 generated values, including control characters, lone surrogates and
+strings that look like numbers, round-tripped exactly. Encoding 50 records took
+2.5 to 3.8 ms, check included. Peak RSS 151 MB, mostly the word list.
+Raw results: `results/safe_normalisation_benchmark-20261223T014232Z.json`. A
+second run reproduced every non-timing value identically.
+
+### Discussion
+
+- The word list cut clean-text changes by a factor of six at a small cost in
+  repairs. There is a real trade-off: many typos of common words are themselves
+  words in a large list, so the full 319,938-word list repairs less.
+- `min_confidence` did not help. At every list size it raised noisy WER for
+  little or no gain in safety. A coverage query again beat a signal computed
+  from the output distribution, as in Step 2b.
+- The compactor's cost function counts characters, not tokens. It chose the
+  cheaper form in every `o200k_base` case. With the older `claude_legacy`
+  tokeniser it did not: for one or three small records the table was sometimes
+  1 to 3 tokens dearer than compact JSON. A caller can pass a token counter.
+
+### Caveats
+
+- No language model was called. Whether a model reads the table form as reliably
+  as JSON is **unknown**, and it is the question that decides whether 5c is
+  useful. It could not be tested here: the hosts that serve local model weights
+  were not reachable from the machine used.
+- Payloads and typos are synthetic. Current Claude token counts are unmeasured.
+
+### Rattle, from its repository
+
+This corrects the Step 5 note, which relied on an unofficial summary. Read at
+commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` (2026-12-17): the root,
+language, zlib and rounding READMEs and the official agent skill. Nothing was
+built or run. All claims below are the repository's own.
+
+- **Our round-trip property already exists there as a theorem.** Its zlib
+  example has `round_trip` with `ensures { result ≡ Some data.now }`, following
+  from the contracts of `compress` and `decompress`.
+- **Its key design transfers without the language.** Match-finding heuristics
+  need no specification, because they can emit output only through a checked
+  interface: a poor heuristic gives a larger stream, never a wrong one. 5c uses
+  that structure, with a run-time check in place of a proof.
+- **Floating point is within reach.** The rounding example proves seventeen
+  `f32` functions correctly rounded for every argument. Properties of
+  probabilities are therefore not ruled out, although the skill notes that the
+  default tactic does not know `f64`.
+- **Status.** Research preview, not maintained, not security audited, with known
+  holes. x86-64 Linux only.
+- **Cost.** Use needs 16 GiB of memory; building the compiler takes four to six
+  hours on 12 cores with 32 GiB. That is above this project's 12 GB limit, for
+  development rather than for the resulting program.
+
+### Conclusion and recommendation
+
+Keep the compactor: it is lossless by construction and saved 36 to 64 per cent
+against indented JSON. Keep the safe corrector as an optional quality feature.
+Do not port to Rattle now. The run-time check already guarantees that no wrong
+output is returned, for 2.5 to 3.8 ms per 50 records, so a proof would remove a
+small cost at a large price. Next is 5d, model comprehension.
+
+## Step 5d: does a local model read the compact forms as well as JSON?
+
+### Question
+
+The compactor of Step 5c saves tokens only if the model still understands the
+result. Does a local model answer questions about the same records as well from
+compact JSON or a tab-separated table as from indented JSON?
+
+### Setup
+
+- **Models**: Qwen2.5-1.5B-Instruct and Qwen2.5-7B-Instruct, official GGUF files,
+  Q4_K_M, Apache-2.0. SHA-256 of the 1.5B file
+  `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`; of the two
+  7B files `dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db` and
+  `539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a`.
+- **Runtime**: llama-cpp-python 0.3.38, CPU only, 2 threads, on the Step 5
+  machine. Greedy decoding, at most 24 output tokens. Seed 20250922.
+- **Data**: ten payloads of 20 synthetic records, with CLINC150 test queries as
+  message text. Two fields (`refund`, `agent`) are each present on about half
+  of the records.
+
+### Method
+
+Each payload has 18 questions, asked in all three formats: six **lookup** (a
+field of a given id), six **reverse** (the id of a given message) and six
+**missing** (does this record have a value for a field; half yes, half no). That
+is 180 questions per format and model. The system prompt explains that an empty
+table cell means that the field is absent. Scoring is exact match after
+normalisation. Formats are compared with an exact McNemar test on paired
+answers. The questions, prompt and scoring were fixed before any full run. A
+one-payload trial of the 1.5B model came first, and the 7B model was added
+because that trial showed the smaller model near chance on "missing".
+
+### Results
+
+Correct answers. The p-values compare with indented JSON and are not adjusted
+for the number of comparisons.
+
+| model | question | indented JSON | compact JSON | table | p, compact | p, table |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1.5B | lookup (60) | 53 | 54 | 46 | 1.00 | 0.12 |
+| 1.5B | reverse (60) | 30 | 30 | 37 | 1.00 | 0.17 |
+| 1.5B | missing (60) | 30 | 30 | 33 | 1.00 | 0.65 |
+| 1.5B | **all (180)** | **113** | **114** | **116** | 1.00 | 0.78 |
+| 7B | lookup (60) | 59 | 56 | 60 | 0.25 | 1.00 |
+| 7B | reverse (60) | 51 | 54 | 56 | 0.45 | 0.23 |
+| 7B | missing (60) | 47 | 48 | 36 | 1.00 | **0.013** |
+| 7B | **all (180)** | **157** | **158** | **152** | 1.00 | 0.46 |
+
+| | indented JSON | compact JSON | table |
+| --- | --- | --- | --- |
+| mean prompt tokens | 1,253 | 815 (-34.9%) | 566 (-54.8%) |
+| mean time per question, 7B (s) | 4.43 | 3.43 | 2.80 |
+
+Of the 30 "missing" questions whose answer was yes, the 7B model got 19 right
+from indented JSON and 10 from the table. Of the 30 whose answer was no, it got
+28 and 26. The 1.5B model answered yes to every such question in both JSON forms,
+so its score of 30 there is chance.
+
+Raw results: `results/comprehension_benchmark-20261223T021407Z.json` (1.5B) and
+`results/comprehension_benchmark-20261223T031701Z.json` (7B).
+
+### Discussion
+
+**Observation.** Overall accuracy did not differ detectably between formats for
+either model. For finding a stated value, the 7B model was at least as accurate
+from the table (116 of 120) as from indented JSON (110 of 120), a difference
+within chance (p = 0.15).
+
+**Observation.** The 7B model was worse from the table at saying whether a field
+was present, mostly by answering no for a value that was there.
+
+**Interpretation.** JSON states an absence by leaving the name out and a presence
+by writing it next to the value. In a table the reader has to line up a cell
+with a distant header, across empty cells. That would explain the error, but the
+experiment does not isolate it.
+
+### Caveats
+
+- Twelve comparisons by question type were made (two models, two formats, three
+  types). With a Bonferroni correction over the three types for the 7B table, p
+  is 0.038; over all twelve it is not below 0.05. The effect needs replication.
+- "Not detectably different" is not "equal": 180 questions can miss a gap of
+  several points.
+- One model family, one quantisation, 20 records, flat data, one prompt. Larger
+  hosted models were not tested.
+- The 7B process was stopped by a restart and run again from the start. The
+  second run was killed for lack of memory after its last answer, while hashing
+  the model file; the saved answers were then reloaded to write the result
+  file. Peak memory in that file is therefore not that of the full run.
+
+### Conclusion and recommendation
+
+Compact JSON is the safe default: about 35 per cent fewer tokens with no loss
+seen in either model. The table saves more, about 55 per cent, and suits
+questions about values that are present. Avoid it where the answer depends on
+which fields are missing. Next: write an explicit marker such as `none` in empty
+cells, measure its token cost, and repeat the "missing" questions on new
+records.
+
+## Step 5e: does naming the gaps fix the table?
+
+### Question
+
+Step 5d suggested that a 7B model is worse from a table at saying whether a
+field is present. Does that hold on new records, and does writing "none" in the
+empty cells fix it? The answer sets the default layout of `tinyai-compact`.
+
+### Setup and method
+
+Models, runtime and machine are those of Step 5d. New seed (20251223), ten new
+payloads of 20 records. Each payload has 18 questions: twelve **missing** (six
+yes, six no, no repeats), three **lookup** and three **reverse**. Four formats;
+the system prompt explains how each table marks a gap. The hypotheses, tests and
+decision rule were committed in `d9f4d18` before any model output was seen:
+
+- **H1**, 7B, "missing" questions: the empty-cell table is worse than compact JSON.
+- **H2**, 7B, "missing" questions: the "none" table is better than the empty-cell table.
+- **Rule**: a table may be the default only if it is less than 5 points behind
+  compact JSON on "missing".
+
+### Results
+
+| | indented JSON | compact JSON | table, empty | table, "none" |
+| --- | --- | --- | --- | --- |
+| 7B, missing (120) | 97 | 89 | 85 | 86 |
+| 7B, missing, answer yes (60) | 37 | 33 | 28 | 26 |
+| 7B, lookup and reverse (60) | 58 | 56 | 58 | 57 |
+| 1.5B, missing (120) | 61 | 60 | 70 | 82 |
+| 1.5B, missing, answer yes (60) | 60 | 60 | 47 | 41 |
+| 1.5B, lookup and reverse (60) | 38 | 41 | 39 | 41 |
+| mean prompt tokens | 1,217 | 781 | 551 | 591 |
+
+**H1 is not supported** (89 against 85, exact McNemar p = 0.50). **H2 is not
+supported** (85 against 86, p = 1.00).
+
+Secondary, unadjusted, 7B on "missing" against indented JSON: compact JSON
+p = 0.077, empty table p = 0.012, "none" table p = 0.027. For the 1.5B model the
+"none" table beat the empty table (82 against 70, p = 0.023).
+
+Raw results: `results/missing_benchmark-20261223T132227Z.json` (1.5B) and
+`results/missing_benchmark-20261223T140203Z.json` (7B).
+
+### Discussion
+
+**Observation.** The part of the 5d result that compared the table with indented
+JSON appeared again, smaller: 10 points here against 18 in 5d. The part that
+compared it with compact JSON did not: 3 points against 20.
+
+**Observation.** Writing "none" cost 7 per cent more tokens and did not help the
+7B model. It moved the 1.5B model from answering yes almost always towards an
+even split, which raised its score, but it then missed more values that were
+present.
+
+**Interpretation.** The table is probably not special. Every shorter form scored
+below indented JSON on this kind of question with the 7B model, so the cost may
+come from shortening in general. This experiment was not designed to test that.
+
+### Caveats
+
+- One model family, 20 flat records, one prompt, synthetic data.
+- "Not supported" is not "no effect": 120 pairs can miss a gap of several points.
+- The comparisons with indented JSON were secondary and are not adjusted.
+
+### Conclusion
+
+By the rule, a table may be the default: it is 3.3 points behind compact JSON.
+Gaps stay empty, because "none" costs tokens without helping the larger model.
+For questions about what is missing, leave the data as indented JSON.
+
+## Step 6: `tinyai-compact`
+
+A command and a function over `tinyai.compact`, the first part of the project
+meant for use outside it. It adds to Step 5c:
+
+- **Wrapped lists.** An object around one list of records, the usual shape of an
+  API reply, becomes one line for the object and a table for the list.
+- **Exact input.** Plain `json.loads` silently drops duplicate keys and rounds
+  long decimals. The command refuses both instead of losing them.
+- Every output is decoded and compared with the input before it is returned.
+
+`o200k_base` tokens on synthetic payloads (`experiments/compact_payloads.py`,
+seed 20251223):
+
+| payload | indented JSON | compact JSON | table |
+| --- | --- | --- | --- |
+| Salesforce-style query reply, 25 records | 2,586 | 1,889 (-27%) | 1,557 (-40%) |
+| issue list, 25 records | 1,176 | 618 (-47%) | 382 (-68%) |
+| log lines, 40 records | 1,129 | 605 (-46%) | 371 (-67%) |
+| one settings object | 61 | 31 (-49%) | 31 (-49%, stays JSON) |
+
+The query reply gains least because each record repeats a nested `attributes`
+object, which the table keeps as JSON in a cell. Not tested: real captured
+payloads, wrapped tables read by a model, and large hosted models.
+
+## Step 6b: nested fields as dotted columns
+
+### Question
+
+Step 6 left nested objects as JSON inside a table cell. Does giving each nested
+field its own column, such as `owner.name`, save tokens, and can a model still
+read it?
+
+### Method
+
+A dot in an unquoted column name means nesting; a key that really contains a dot
+is quoted. Records without the nested field leave a gap. Round trips were tested
+on generated values, and the reading test decodes every payload before use.
+
+`experiments/nested_benchmark.py`: ten payloads of 20 synthetic records, each
+with two nested objects that share field names, so that an answer from the wrong
+object is visible. 180 questions per format: 120 nested, 30 flat, 30 on whether
+an optional nested field is present. The hypotheses and the rule were committed in
+`7b6baf0` before any model run: dotted columns may be used automatically only if
+the 7B model is less than 5 points behind both other compact forms on nested
+questions.
+
+### Results: size
+
+`o200k_base` tokens (`experiments/compact_payloads.py`). TOON is version 4.4.0
+of the public encoder, with the cheaper of two delimiters.
+
+| payload | indented JSON | compact JSON | table, JSON cells | table, dotted | TOON |
+| --- | --- | --- | --- | --- | --- |
+| Salesforce-style query reply, 25 records | 2,586 | 1,889 | 1,557 | 1,386 (-46%) | 1,370 (-47%) |
+| issue list, 25 records | 1,176 | 618 | 382 | 382 (-68%) | 801 (-32%) |
+| log lines, 40 records | 1,129 | 605 | 371 | 371 (-67%) | 449 (-60%) |
+| nested orders, 25 records | 1,965 | 1,015 | 821 | 449 (-77%) | 503 (-74%) |
+| nested orders with gaps, 25 records | 1,782 | 920 | 718 | 421 (-76%) | 1,171 (-34%) |
+
+### Results: reading
+
+| | indented JSON | compact JSON | table, JSON cells | table, dotted |
+| --- | --- | --- | --- | --- |
+| 7B, nested (120) | 107 | 104 | 96 | 105 |
+| 7B, flat (30) | 30 | 30 | 30 | 27 |
+| 7B, presence (30) | 26 | 27 | 25 | 20 |
+| 7B, presence, answer yes (11) | 7 | 8 | 6 | 1 |
+| 1.5B, nested (120) | 72 | 78 | 57 | 51 |
+| 1.5B, flat (30) | 25 | 26 | 22 | 11 |
+| mean prompt tokens | 2,061 | 1,216 | 1,120 | 791 |
+
+Primary, 7B, nested, exact McNemar: dotted against JSON cells p = 0.078, against
+compact JSON p = 1.00. Neither difference is detected. **The rule is met.**
+
+Secondary, unadjusted: on presence the 7B model did worse with dotted columns
+than with compact JSON (p = 0.016). The 1.5B model did worse with them than with
+compact JSON on nested questions (p = 0.0002) and flat ones (p = 0.0001).
+
+Raw results: `results/nested_benchmark-20261223T185451Z.json` (1.5B) and
+`results/nested_benchmark-20261223T200431Z.json` (7B).
+
+### Discussion
+
+**Observation.** Dotted columns are about level with TOON on records of one shape,
+and far shorter when some records lack a nested object or field. TOON then falls
+back to an indented list.
+
+**Observation.** The 7B model found nested values as well as in JSON, but said
+"no" for ten of eleven optional fields that were present. Step 5d saw the same
+direction of error; Step 5e did not confirm it against compact JSON.
+
+### Decision
+
+The rule permits automatic use. It is still **off by default** (`--dotted`),
+because of the presence result, which the rule did not cover. This departs from
+the plan in the cautious direction and is recorded as such.
+
+### Caveats
+
+- Eleven questions with the answer yes are few, and that comparison was secondary.
+- One model family, synthetic data, one prompt per format. TOON was compared on
+  size only; no model was asked to read it here.
+- Gaps in the payloads were set by the author at a quarter of records. The gain
+  over TOON depends on how common gaps are in real data.
+
+## Step 7: point at the answer, or write it out?
+
+### Question
+
+Can a model that marks where a value is replace a language model that writes the
+value out? The question follows Landmark (see
+`docs/related-work-context-cost.md`), which was not tested: it is a hosted
+product. An open model of the same kind was used instead.
+
+### Setup and method
+
+Task: given a request and its kind, return the value of each field. Data: SNIPS
+custom intents (CC0), seven kinds, 210 test requests with 553 marked values.
+
+| system | what it returns | trained on these labels |
+| --- | --- | --- |
+| tagger (`tinyai.tagger`) | positions | yes, 13,710 requests |
+| GLiNER2 base, 208M parameters | positions | no |
+| Qwen2.5 1.5B and 7B, Q4_K_M | JSON text | no |
+
+The zero-shot systems saw the same field names and descriptions. Options were
+chosen on development requests from the training files. The options, the primary
+comparison and the rule were committed in `02656fc` before any test request was
+run. A value is right only if it equals the marked words, ignoring case.
+
+"Checked" drops each value that does not appear in the request. It costs nothing
+and was the pre-set way to score the language model in the primary comparison.
+
+### Results
+
+| system | F1 | precision | recall | values not in the text | median s per request | peak RSS |
+| --- | --- | --- | --- | --- | --- | --- |
+| tagger | 0.956 | 0.957 | 0.955 | 0 of 552 | 0.0003 | 85 MiB |
+| GLiNER2 base | 0.701 | 0.704 | 0.698 | 0 of 548 | 0.24 | 2,433 MiB |
+| Qwen2.5 7B | 0.723 | 0.666 | 0.790 | 84 of 656 | 18.0 | 6,085 MiB |
+| Qwen2.5 7B, checked | 0.777 | 0.764 | 0.790 | 0 of 572 | 18.0 | 6,085 MiB |
+| Qwen2.5 1.5B | 0.464 | 0.347 | 0.698 | 522 of 1,111 | 6.3 | 2,226 MiB |
+| Qwen2.5 1.5B, checked | 0.676 | 0.655 | 0.698 | 0 of 589 | 6.3 | 2,226 MiB |
+
+Two CPU cores, Intel Xeon 2.10 GHz. The tagger holds 166,568 weights and trained
+in 46 s. The language models wrote 54 (7B) and 65 (1.5B) tokens per request; the
+other two wrote none.
+
+**Primary.** GLiNER2 minus the checked 7B model: -0.076 (95% interval -0.115 to
+-0.036). **The rule is not met**: GLiNER2 is 76 times faster, which passes, but
+7.6 points behind, and the limit was 5.
+
+Secondary: against the unchecked 7B model the difference is -0.022 (-0.062 to
++0.019). The check itself is worth 5.4 points to the 7B model and 21.2 to the
+1.5B model.
+
+### Exploratory: how many labels does the tagger need?
+
+`experiments/tagger_curve.py`, not planned beforehand. Mean F1 over five random
+subsets, same test requests:
+
+| labelled requests per kind | 5 | 10 | 20 | 50 | 100 | 200 | 500 | 1,000 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| F1 | 0.329 | 0.454 | 0.607 | 0.728 | 0.816 | 0.881 | 0.919 | 0.938 |
+
+It passes GLiNER2 at about 50 and the checked 7B model between 50 and 100.
+
+### Discussion
+
+**Observation.** With labels, a predictor with fewer than 200,000 weights beat a
+7B language model on this task by 18 points, in about a third of a millisecond.
+
+**Observation.** Without labels, the pointing model did not match the 7B model.
+
+**Observation.** On development data GLiNER2 scored between 0.59 and 0.75
+depending only on how the fields were presented, and returned nothing for one
+vaguely named schema.
+
+**Interpretation.** Part of the tagger's lead is knowledge of this dataset's
+conventions: whether "osteria restaurant" is one value or two, for instance. No
+zero-shot system can know that. The comparison shows what labels are worth here,
+not that perceptrons understand more than language models.
+
+### Caveats
+
+- Test requests resemble the training requests. Other wording would be harder.
+- The language models saw no examples. A few in the prompt might help them.
+- "Not in the text" includes rewording, such as "tune" to "song", as well as
+  plain inventions. The 1.5B model also echoed field descriptions as values.
+- Short requests, one record each. Landmark is sold for long documents with many
+  records, which this does not test.
+- The 7B option was chosen on 35 development requests and reused for the 1.5B.
+- The tagger is told the kind of request. In use, that has to be predicted first.
+
+### Decision
+
+Do not add GLiNER2 to the runtime. Keep `tinyai.tagger` as the reference
+`extract` predictor where about 100 labelled examples per kind exist. Always
+check a language model's extracted values against the source.
+
+Raw results: `results/extract_benchmark-*-20261223T*.json` and
+`results/tagger_curve-20261223T224958Z.json`.
+
+## Step 7b: labelled examples in the prompt
+
+### Question
+
+Step 7 compared a trained tagger with language models that had seen no examples.
+Does the 7B model catch up when its prompt holds a few?
+
+### Method
+
+`experiments/fewshot_benchmark.py`: the model, requests, fields and scoring of
+Step 7, with 10 labelled requests of the same kind given as earlier turns of the
+chat. Ten was chosen over 20 on 35 development requests (checked F1 0.876 against
+0.855). The plan was committed in `c23e043` before the test run. The rule: the
+model has caught up if it is less than 5 points behind the tagger trained on all
+labels.
+
+### Results
+
+| system | labelled requests per kind | F1 | median s per request |
+| --- | --- | --- | --- |
+| tagger | all (13,710 in total) | 0.956 | 0.0003 |
+| Qwen2.5 7B, checked | 10 | 0.895 | 9.7 |
+| Qwen2.5 7B, checked (Step 7) | 0 | 0.777 | 18.0 |
+| tagger | the same 10 | 0.453 | under 0.001 |
+
+**Primary.** The model with examples minus the full tagger: -0.061 (95% interval
+-0.092 to -0.031). **The rule is not met**, by about one point.
+
+Secondary: ten examples were worth 11.8 points to the model (8.1 to 15.4). On the
+same ten examples the model beat the tagger by 44.2 points (39.3 to 49.1).
+
+### Discussion
+
+**Observation.** Against the exploratory curve of Step 7, the tagger needs between
+200 (0.881) and 500 (0.919) labelled requests per kind to pass the model with
+ten. Step 7 reported 50 to 100, which holds only for a model without examples.
+**The decision in Step 7 that about 100 are enough is replaced by this figure.**
+
+**Observation.** Values that were not in the request fell from 84 to 6. Those six
+are rewordings, such as "two Am" to "2 Am", or a head count, not inventions.
+
+**Observation.** The model with examples was faster, because the examples taught
+it to leave out absent fields: 21 tokens per reply against 54.
+
+### Caveats
+
+- The test requests were used once before, in Step 7. No choice was made on them.
+- One set of ten examples. Another set could move the score.
+- Examples were available for every kind of request, and the kind was given.
+
+### Conclusion
+
+With few labels, put them in the prompt of a language model. With several hundred
+per kind, train the tagger: it is better here and about 30,000 times faster.
+
+## Step 7c: two small predictors doing one job
+
+### Question
+
+Every result so far is about one predictor. Can two be joined into something that
+does a whole job, and what does joining them cost?
+
+### Setup and method
+
+`tinyai.reader` picks the kind of request with naive Bayes over words and pairs of
+neighbouring words, then marks the fields with the tagger for that kind. It
+answers "none" when the classifier chooses the off-topic class or is less than
+0.6 confident, or when the tagger finds nothing in a kind that nearly always has
+a field.
+
+Tested on the 487 SNIPS validation requests whose text was not used in Steps 7
+and 7b, and on the 1,000 `oos_test` requests of CLINC150, about subjects in no
+training data. Options were chosen on 700 other real requests and 200 other
+off-topic ones. Word pairs, the confidence limit and the agreement check were
+added while looking at that practice data. Everything was then fixed in
+`493a7b5`.
+
+### Results
+
+| part of the rule | limit | result | met |
+| --- | --- | --- | --- |
+| field F1 lost to a wrong or refused kind | less than 2 points | 1.1 (0.941 to 0.929) | yes |
+| off-topic requests refused | at least 90% | 94.8% (95% interval 93.2 to 96.0) | yes |
+| real requests refused | at most 2% | 2.7% (13 of 487; 1.6 to 4.5) | **no** |
+
+**The rule is not met**, because of its third part. On practice data that figure
+was 1.6 per cent, so the options were set too close to the limit.
+
+The kind was right for 469 of 487 requests (96.3 per cent), and the kind and
+every field for 408 (83.8 per cent).
+
+| use on two cores of an Intel Xeon 2.10 GHz | |
+| --- | --- |
+| median time per request | 0.35 ms (slowest 1 per cent: above 1.6 ms) |
+| start, including loading the model | 0.2 s |
+| peak RSS | 80 MiB |
+| saved model | 6.1 MB (1.2 MB compressed) |
+| training | 62 s, 13,702 labelled and 13,800 off-topic requests |
+
+The `use` block of the raw file gives 268 MiB for RSS. That is an artefact: the
+child process inherited the high-water mark of its parent. 80 MiB was measured
+from a shell, twice.
+
+**Against a language model** (secondary). Qwen2.5 7B did the whole job in one
+prompt with ten examples per kind, on 70 of the real requests and 30 off-topic:
+
+| | reader | Qwen2.5 7B, checked |
+| --- | --- | --- |
+| field F1 | 0.928 | 0.758 |
+| kind right (70) | 65 | 68 |
+| real requests refused (70) | 3 | 0 |
+| off-topic refused (30) | 28 | 26 |
+| median time per request | 0.4 ms | 10.4 s |
+
+F1 difference +0.169 (95% interval 0.095 to 0.250).
+
+**Against one tagger for all kinds** (secondary). A single tagger with no
+classifier reached F1 0.939, slightly above the reader's 0.929.
+
+### Discussion
+
+**Observation.** Joining the two cost 1.1 points of F1.
+
+**Observation.** On practice data, asking the tagger to confirm the classifier
+raised refusals of off-topic requests at a similar cost in real ones. Two weak
+predictors checking each other did better than the first one alone.
+
+**Observation.** The classifier did not improve the fields: one tagger for
+everything did as well. What it adds is the name of the kind and the ability to
+refuse.
+
+**Observation.** Most refused real requests look like ordinary conversation, such
+as "Can you find me, Hey Man?". Some accepted off-topic ones were about films,
+such as "what movies are available", which a cinema tool might want.
+
+### Caveats
+
+- SNIPS requests resemble its training requests. People would phrase things in
+  ways it has not seen.
+- Real and off-topic requests come from two datasets, so part of the separation
+  may be style rather than subject.
+- The 7B model used one untuned prompt with field names and no descriptions. In
+  Step 7b, told the kind and given descriptions, it reached 0.895 on other
+  requests. A better prompt would probably narrow the gap.
+- The reader needed thousands of labelled requests; the 7B model had 80 examples.
+
+### Conclusion
+
+The composition works well enough to use where a wrong refusal is cheap, for
+example when a refused request goes to a person or a larger model. It is not yet
+good enough to refuse on its own. The next test should be that hand-over: small
+predictors first, a large model only when they decline.
+
+## Step 7e: handing the hard ones to a large model
+
+### Question
+
+Does it help to let the small reader answer what it is sure of and pass the rest
+to a large model?
+
+### Setup and method
+
+The reader of Step 7c passes a request to Qwen2.5 7B when it refuses it, or when
+its tagger is unsure. Unsure means a small max-marginal margin
+(`SpanTagger.margin`): how far the best marking is ahead of the best different
+one. On 689 practice requests, the 20 per cent with the smallest margin held 57
+of the 85 wrong readings, so the signal finds mistakes.
+
+The 7B model used the prompts of Steps 7b and 7c, ten examples per kind, and
+values not in the text were dropped. Requests: the 487 real ones of Step 7c and
+100 of its off-topic ones. Cut-offs and rule were fixed in `3f188bc`.
+
+### Results
+
+| handed over | real requests handed over | F1 | real refused | off-topic refused (100) | mean s per real request |
+| --- | --- | --- | --- | --- | --- |
+| nothing (reader alone) | 0 | 0.929 | 13 | 93 | 0.0004 |
+| refused | 13 | 0.934 | 1 | 85 | 1.1 |
+| refused and least sure 5% | 36 | 0.935 | 1 | 85 | 1.4 |
+| refused and least sure 10% | 59 | 0.925 | 1 | 85 | 1.8 |
+| refused and least sure 20% | 104 | 0.916 | 1 | 85 | 2.6 |
+
+| part of the rule, at 20% | limit | result | met |
+| --- | --- | --- | --- |
+| gain in F1 | at least 1 point | -1.4 (95% interval -2.8 to 0.0) | **no** |
+| real requests refused | at most 2% | 0.2% (1 of 487) | yes |
+| off-topic requests refused | at least 90% | 85% | **no** |
+| real requests handed over | at most 25% | 21% | yes |
+
+**The rule is not met.**
+
+On the 91 requests the reader answered but was unsure of:
+
+| | reader right | reader wrong |
+| --- | --- | --- |
+| 7B right | 26 | 15 |
+| 7B wrong | 28 | 22 |
+
+### Discussion
+
+**Observation.** The reader knew where it was weak: it got 54 of those 91 fully
+right (59 per cent), against 84 per cent of all real requests. The 7B model got
+41 (45 per cent). The requests that are hard for the small model were hard for
+the large one too.
+
+**Observation.** Handing over only the refused requests did help real ones: 12 of
+13 were given a kind again, 10 of them the right one, for +0.4 points of F1 (0.1 to 0.9). It also let in 8
+off-topic requests that the reader had rightly refused, such as "watch the fbi".
+
+**Interpretation.** Being unsure is a reason to ask someone better at the task,
+not someone larger. Some of the gap is convention rather than understanding: the
+labels want "in six months" where the 7B model wrote "six months".
+
+### Caveats
+
+- The large model was 7B, quantised, with ten examples and no tuning. A stronger
+  model could turn this result round. That was not tested.
+- These requests were already used in Step 7c. No choice was made on them.
+- Mean times assume one request at a time on two CPU cores.
+
+### Conclusion
+
+Do not hand over by uncertainty alone. First check that the second model does
+better on exactly the requests that would be passed to it. For this reader, pass
+on refusals only, and only where letting in some off-topic requests is cheap.

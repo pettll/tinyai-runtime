@@ -183,6 +183,29 @@ class BagOfWordsNaiveBayes:
             return 0
         return int(self._log_likelihood.nbytes)
 
+    # -- saving -------------------------------------------------------------
+
+    def state(self) -> dict[str, Any]:
+        """Everything ``predict`` needs, ready for JSON."""
+        self._require_fitted()
+        return {
+            "alpha": self.alpha, "labels": list(self._labels), "vocabulary": list(self._vocabulary),
+            "log_prior": self._log_prior, "examples": self._training_examples,
+            "counts": [[list(row), list(row.values())] for row in self._counts],
+        }
+
+    @classmethod
+    def from_state(cls, state: dict[str, Any]) -> "BagOfWordsNaiveBayes":
+        model = cls(alpha=state["alpha"])
+        model._labels = tuple(state["labels"])
+        model._vocabulary = {word: index for index, word in enumerate(state["vocabulary"])}
+        model._log_prior = list(state["log_prior"])
+        model._counts = [dict(zip(words, counts)) for words, counts in state["counts"]]
+        model._label_totals = [sum(row.values()) for row in model._counts]
+        model._training_examples = state["examples"]
+        model._fitted = True
+        return model
+
     # -- fitting ------------------------------------------------------------
 
     def fit(

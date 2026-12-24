@@ -74,3 +74,17 @@ To force re-download even if the file exists:
 ```bash
 python scripts/fetch_clinc150.py --force
 ```
+
+## wordfreq English word list (Step 5b)
+
+- **Source**: `wordfreq` 3.1.1 from PyPI, `top_n_list("en", n)`. Installed by the `experiments` extra and never committed.
+- **Licence**: code Apache-2.0; data redistributable under CC BY-SA 4.0, with attribution terms for its sources (read from the package's own metadata on 2026-12-22).
+- **Citation**: Robyn Speer (2022), rspeer/wordfreq v3.0, https://doi.org/10.5281/zenodo.7199437
+
+## SNIPS custom intents (Step 7)
+
+- **Source**: https://github.com/sonos/nlu-benchmark, folder `2017-06-custom-intent-engines`, commit `b86ac7f1577868c42158d0dec77db50956046696`. A Git commit identifies the exact content of every file.
+- **Licence**: CC0 1.0 Universal (read from the repository's `LICENSE` on 2026-12-23).
+- **Content**: English voice-assistant requests of seven kinds, with the words of each field marked. The `train_*_full.json` files are used for training and for 70 development requests; 30 requests per kind are drawn from the 100 in each `validate_*.json` for testing.
+- **Preprocessing**: training requests with the same text as a request under test are removed. Spaces around a marked value are dropped.
+- **How to obtain**: `python scripts/fetch_snips.py`. Never committed.

@@ -152,6 +152,35 @@ Test of the abstraction: one `predict()` contract should accommodate a PPM-style
 - [ ] **PENDING** Define what `uncertainty` means in a `Prediction` result (entropy of the distribution versus one minus the top probability) before adding the type. See `docs/concepts.md`, section 1.
 - [ ] **PENDING** Choose between Phase 2 (tiny neural bit predictor) and Phase 3 (uncertainty-based refinement) based on Step 1 and Step 2 results. Step 1 argues against a flat neural bit predictor.
 
+## Step 5: input normalisation before a token-billed model
+
+Requested by the user on 2026-12-22: a layer in front of a language model that sanitises, repairs or re-encodes input to save tokens. It fits the project because spelling repair is `P(intended word | typed word, previous word)`, the third, structurally distant predictor family that Step 3e asked for.
+
+- [x] **DONE** `tinyai.normalise` (noisy-channel speller, established technique, stdlib only) with 8 tests; `experiments/normalisation_benchmark.py`; `scripts/count_tokens.mjs` for real tokeniser counts.
+- [x] **DONE** Benchmark on CLINC150, run twice, all non-timing values identical. `o200k_base` tokens: spelling repair -2.5% to -8.6% on noisy input and -0.2% on clean; surface grammar +10.4%; base64 +301.2%; compact JSON -38.4% and TSV -59.5% against indented JSON. See `docs/research.md`, Step 5.
+- [x] **DONE** Interface evidence for Step 4: `predict` returning `DecisionResult` carried a label space that changes on every call, but `fit(examples, labels)` did not apply, because there is no declared label space. The core contract from Step 3e therefore needs `fit` to be family-specific or `labels` to be optional.
+- [x] **DONE** 5b: false corrections. A 100,000-word `wordfreq` list cut changes to clean text from 0.73% to 0.12% of words; most of what remains is genuine repair. Token savings on noisy input: 2.3% to 8.1%. A confidence floor did not help.
+- [x] **DONE** 5c: `tinyai.compact`, lossless by checking every encoding before returning it. 36% to 64% fewer `o200k_base` tokens than indented JSON over four payload shapes; about 6,000 generated round trips pass.
+- [x] **DONE** 5d: 180 questions in three formats on Qwen2.5 1.5B and 7B. No overall difference detected. Compact JSON lost nothing measurable for 35% fewer tokens. The table saved 55% and was fine for finding values, but the 7B model was worse at saying whether a field was present (36 against 47 of 60, p = 0.013, unadjusted). See `docs/research.md`.
+- [x] **DONE** 5e: hypotheses fixed in `d9f4d18` before the run. On new records the 7B model's table score was not detectably below compact JSON (85 against 89 of 120, p = 0.50), and writing 'none' did not help it (86). The gap to indented JSON appeared again (97 against 85, p = 0.012, secondary). See `docs/research.md`.
+- [x] **DONE** Rattle repository read (not built). Decision: do not port now; its checked-interface design is reused in 5c. See `docs/research.md`.
+
+## Step 6: `tinyai-compact`
+
+Requested by the user on 2026-12-23: turn the compactor into something people can use.
+
+- [x] **DONE** Command and function: wrapped record lists, exact-input checks, `--decode`, `--stats`, layout choice. 27% to 49% fewer `o200k_base` tokens as compact JSON and 40% to 68% as a table on synthetic API-shaped payloads.
+- [x] **DONE** 6b: nested objects as dotted columns, `--dotted`. Nested orders take 77% fewer `o200k_base` tokens than indented JSON (TOON 4.4.0: 74%), and 76% with gaps in the records (TOON: 34%). The 7B model read nested values as well as from compact JSON (105 against 104 of 120), so the rule fixed in `7b6baf0` is met, but it stays off by default: that model missed 10 of 11 optional fields that were present, and the 1.5B model read these tables badly. See `docs/research.md`.
+- [x] **DONE** Survey of current work on token cost: `docs/related-work-context-cost.md`.
+- [x] **DONE** 7: point at values or write them out. On 210 SNIPS requests GLiNER2 scored F1 0.701 against 0.777 for Qwen2.5 7B with a source check, 76 times faster. The rule fixed in `02656fc` (less than 5 points behind) is not met, so GLiNER2 is not added. `tinyai.tagger`, trained on labels, scored 0.956 in about 0.3 ms and passed the 7B model with 50 to 100 labelled requests per kind (exploratory). See `docs/research.md`.
+- [x] **DONE** 7b: ten labelled examples in the prompt raised the 7B model from F1 0.777 to 0.895, 6.1 points behind the full tagger, so the rule fixed in `c23e043` (less than 5) is not met. The tagger needs 200 to 500 labelled requests per kind to pass it, not the 50 to 100 reported in step 7. See `docs/research.md`.
+- [x] **DONE** 7c: `tinyai.reader` and the command `tinyai-read` join two of the project's own predictors. On 487 unused requests, field F1 0.929 in 0.35 ms, 94.8% of off-topic requests refused. The rule fixed in `493a7b5` is not met: 2.7% of real requests were refused against a limit of 2%. See `docs/research.md`.
+- [x] **DONE** 7e: hand-over to Qwen2.5 7B by uncertainty. Negative result: F1 fell from 0.929 to 0.916 when the least sure 20% were passed on, because the 7B model did worse on them than the reader (41 against 54 of 91 fully right). Passing on refusals only gained 0.4 points and let in more off-topic requests. The rule fixed in `3f188bc` is not met. See `docs/research.md`.
+- [ ] **PENDING** 7d: longer documents with several records.
+- [ ] **PENDING** 8 (proposed by the user on 2026-12-23): one small neural network trained on the same text as bits, bytes and base64, scored in bits per original byte. Step 1 measured counting only.
+- [ ] **PENDING** 6c: real payloads and a large hosted model, including whether a model reads the wrapped form. Needs an API key.
+- [ ] **PENDING** 6d: decide whether to publish the package.
+
 ## Work log
 
 - 2026-09-21: repository initialised, first commit pushed to a private GitHub repository.
@@ -173,3 +202,12 @@ Test of the abstraction: one `predict()` contract should accommodate a PPM-style
 - 2026-09-22: step 3c done. Interface and design constraints fixed first, then the naive-Bayes baseline implemented. An independent rerun reproduced 131 non-timing benchmark values exactly and confirmed a one-off test failure did not reproduce (a file-write race between two parallel runs, not a code bug).
 - 2026-09-22: step 3d done. Design constraint fixed first (structurally different from a count model); softmax regression implemented and integrated into the existing driver with a minimal diff, and reproducibility checked. The full diff was read to confirm the driver change was minimal, the tests run, and the reported numbers spot-checked arithmetically.
 - 2026-09-22: step 3e done, closing the Step 3 benchmark. Five required elements fixed first (comparison table, convergence re-check, three-tier interface analysis, abstraction-validity/quality separation, external context); a diagnostic convergence check ran on the already-locked 3d configuration (not a new selection), and the CLINC150 paper citation was verified from the ACL Anthology and arXiv. Every reported number was cross-checked against the raw JSON.
+- 2026-12-22: step 5 defined by the user and its first benchmark completed. Negative results recorded: grammar polishing and opaque encodings cost tokens rather than saving them. 134 tests pass. Rattle compared from an unofficial summary only.
+- 2026-12-22: steps 5b and 5c done; benchmark run twice, all non-timing values identical, 146 tests pass. Rattle repository read at `3237c14`, correcting the earlier note based on an unofficial guide.
+- 2026-12-23: step 5d done on two local models. Four public write-ups of steps 1 to 5c and one on Rattle are on tinyai.pettll.net (source in `pettll/pettll-net`).
+- 2026-12-23: step 5e done (neither hypothesis supported; one 5d comparison replicated) and step 6 command added. 165 tests pass.
+- 2026-12-23: step 6b done, 172 tests pass. TOON compared for the first time. Related-work survey added after a lead from the user (Landbase Landmark).
+- 2026-12-23: step 7 done, 178 tests pass. The tagger works as an `extract` predictor; the open span model did not meet the rule.
+- 2026-12-23: step 7b done. It corrects the advice drawn from step 7 on how many labels are enough.
+- 2026-12-23: step 7c done, 188 tests pass. First composition of two predictors; two of three parts of the rule met.
+- 2026-12-23: step 7e done, 189 tests pass. Negative result: a larger model is not a better fallback unless it is better on the hard requests.
