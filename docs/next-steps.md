@@ -174,7 +174,7 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - [x] **DONE** Survey of current work on token cost: `docs/related-work-context-cost.md`.
 - [x] **DONE** 7: point at values or write them out. On 210 SNIPS requests GLiNER2 scored F1 0.701 against 0.777 for Qwen2.5 7B with a source check, 76 times faster. The rule fixed in `02656fc` (less than 5 points behind) is not met, so GLiNER2 is not added. `tinyai.tagger`, trained on labels, scored 0.956 in about 0.3 ms and passed the 7B model with 50 to 100 labelled requests per kind (exploratory). See `docs/research.md`.
 - [x] **DONE** 7b: ten labelled examples in the prompt raised the 7B model from F1 0.777 to 0.895, 6.1 points behind the full tagger, so the rule fixed in `c23e043` (less than 5) is not met. The tagger needs 200 to 500 labelled requests per kind to pass it, not the 50 to 100 reported in step 7. See `docs/research.md`.
-- [ ] **PENDING** 7c: predict the kind of request and extract its fields with the project's own predictors in one pipeline. The first composition of two primitives.
+- [ ] **IN PROGRESS** 7c: `tinyai.reader` picks the kind of request and extracts its fields with two of the project's own predictors. The first composition of two primitives. Options and a three-part rule are fixed in `experiments/pipeline_benchmark.py` before any test request is read.
 - [ ] **PENDING** 7d: longer documents with several records.
 - [ ] **PENDING** 8 (proposed by the user on 2026-12-23): one small neural network trained on the same text as bits, bytes and base64, scored in bits per original byte. Step 1 measured counting only.
 - [ ] **PENDING** 6c: real payloads and a large hosted model, including whether a model reads the wrapped form. Needs an API key.
