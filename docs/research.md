@@ -2719,3 +2719,76 @@ The composition works well enough to use where a wrong refusal is cheap, for
 example when a refused request goes to a person or a larger model. It is not yet
 good enough to refuse on its own. The next test should be that hand-over: small
 predictors first, a large model only when they decline.
+
+## Step 7e: handing the hard ones to a large model
+
+### Question
+
+Does it help to let the small reader answer what it is sure of and pass the rest
+to a large model?
+
+### Setup and method
+
+The reader of Step 7c passes a request to Qwen2.5 7B when it refuses it, or when
+its tagger is unsure. Unsure means a small max-marginal margin
+(`SpanTagger.margin`): how far the best marking is ahead of the best different
+one. On 689 practice requests, the 20 per cent with the smallest margin held 57
+of the 85 wrong readings, so the signal finds mistakes.
+
+The 7B model used the prompts of Steps 7b and 7c, ten examples per kind, and
+values not in the text were dropped. Requests: the 487 real ones of Step 7c and
+100 of its off-topic ones. Cut-offs and rule were fixed in `3f188bc`.
+
+### Results
+
+| handed over | real requests handed over | F1 | real refused | off-topic refused (100) | mean s per real request |
+| --- | --- | --- | --- | --- | --- |
+| nothing (reader alone) | 0 | 0.929 | 13 | 93 | 0.0004 |
+| refused | 13 | 0.934 | 1 | 85 | 1.1 |
+| refused and least sure 5% | 36 | 0.935 | 1 | 85 | 1.4 |
+| refused and least sure 10% | 59 | 0.925 | 1 | 85 | 1.8 |
+| refused and least sure 20% | 104 | 0.916 | 1 | 85 | 2.6 |
+
+| part of the rule, at 20% | limit | result | met |
+| --- | --- | --- | --- |
+| gain in F1 | at least 1 point | -1.4 (95% interval -2.8 to 0.0) | **no** |
+| real requests refused | at most 2% | 0.2% (1 of 487) | yes |
+| off-topic requests refused | at least 90% | 85% | **no** |
+| real requests handed over | at most 25% | 21% | yes |
+
+**The rule is not met.**
+
+On the 91 requests the reader answered but was unsure of:
+
+| | reader right | reader wrong |
+| --- | --- | --- |
+| 7B right | 26 | 15 |
+| 7B wrong | 28 | 22 |
+
+### Discussion
+
+**Observation.** The reader knew where it was weak: it got 54 of those 91 fully
+right (59 per cent), against 84 per cent of all real requests. The 7B model got
+41 (45 per cent). The requests that are hard for the small model were hard for
+the large one too.
+
+**Observation.** Handing over only the refused requests did help real ones: 12 of
+13 were given a kind again, for +0.4 points of F1 (0.1 to 0.9). It also let in 8
+off-topic requests that the reader had rightly refused, such as "watch the fbi".
+
+**Interpretation.** Being unsure is a reason to ask someone better at the task,
+not someone larger. Some of the gap is convention rather than understanding: the
+labels want "in six months" where the 7B model wrote "six months".
+
+### Caveats
+
+- The large model was 7B, quantised, with ten examples and no tuning. A stronger
+  model could turn this result round. That was not tested.
+- These requests were already used in Step 7c. No choice was made on them.
+- Mean times assume one request at a time on two CPU cores.
+
+### Conclusion
+
+Do not hand over by uncertainty alone. First check that the second model does
+better on exactly the requests that would be passed to it. For this reader, pass
+on refusals only, and only where letting in some off-topic requests is cheap.
