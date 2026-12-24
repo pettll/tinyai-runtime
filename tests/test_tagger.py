@@ -45,3 +45,25 @@ def test_refuses_misuse() -> None:
         SpanTagger(epochs=0)
     with pytest.raises(RuntimeError):
         SpanTagger().predict("x")
+
+
+def test_margin_matches_trying_every_marking() -> None:
+    from itertools import product
+
+    from tinyai.tagger import _WORD, _features
+    model = SpanTagger(epochs=2).fit(EXAMPLES)
+    for text in ("weather in Derby at noon", "York today", "in in in"):
+        words = [m.group() for m in _WORD.finditer(text)]
+        scored = []
+        for tags in product(model.labels, repeat=len(words)):
+            before = ("<s>", *tags)
+            if any(t[0] == "I" and p not in ("B-" + t[2:], t) for p, t in zip(before, tags)):
+                continue
+            total = sum(
+                model._weights.get(name, {}).get(tag, 0.0)
+                for i, tag in enumerate(tags) for name in (*_features(words, i), "prev=" + before[i])
+            )
+            scored.append((total, tags))
+        best, chosen = max(scored)
+        expected = min(best - max(s for s, tags in scored if tags[i] != chosen[i]) for i in range(len(words)))
+        assert model.margin(text) == pytest.approx(expected)

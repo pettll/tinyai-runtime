@@ -126,6 +126,40 @@ class SpanTagger:
                 spans[-1] = spans[-1]._replace(end=end)
         return spans
 
+    def margin(self, text: str) -> float:
+        """How far ahead the best marking is; 0 is a tie. The scale depends on the training data.
+
+        For each word: the score of the best marking minus the best one that
+        labels that word differently (max-marginals). The smallest is returned.
+        """
+        if not self.labels:
+            raise RuntimeError("fit must be called before margin")
+        words = [m.group() for m in _WORD.finditer(text)]
+        if not words:
+            return 0.0
+        empty: dict[str, float] = {}
+        moves = {p: self._weights.get("prev=" + p, empty) for p in (_START, *self.labels)}
+        allowed = {n: [p for p in self.labels if n[0] != "I" or p[1:] == n[1:] and p[0] in "BI"] for n in self.labels}
+        local = []
+        for i in range(len(words)):
+            rows = [row for name in _features(words, i) if (row := self._weights.get(name))]
+            local.append({label: sum(r.get(label, 0.0) for r in rows) for label in self.labels})
+        never = float("-inf")
+        ahead = [{n: never if n[0] == "I" else moves[_START].get(n, 0.0) + local[0][n] for n in self.labels}]
+        for scores in local[1:]:
+            last = ahead[-1]
+            ahead.append({n: scores[n] + max((last[p] + moves[p].get(n, 0.0) for p in allowed[n]), default=never) for n in self.labels})
+        behind = [{n: 0.0 for n in self.labels}]
+        for scores in reversed(local[1:]):
+            following = behind[-1]
+            behind.append({p: max(moves[p].get(n, 0.0) + scores[n] + following[n] for n in self.labels if p in allowed[n]) for p in self.labels})
+        behind.reverse()
+        gaps = []
+        for before, after in zip(ahead, behind):
+            totals = sorted((before[n] + after[n] for n in self.labels), reverse=True)
+            gaps.append(totals[0] - totals[1] if len(totals) > 1 else 0.0)
+        return min(gaps)
+
     def state(self) -> dict[str, object]:
         """Everything ``predict`` needs, ready for JSON."""
         return {"labels": self.labels, "weights": {n: {t: round(v, 4) for t, v in row.items()} for n, row in self._weights.items()}}
