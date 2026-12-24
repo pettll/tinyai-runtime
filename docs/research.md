@@ -2566,3 +2566,58 @@ check a language model's extracted values against the source.
 
 Raw results: `results/extract_benchmark-*-20261223T*.json` and
 `results/tagger_curve-20261223T224958Z.json`.
+
+## Step 7b: labelled examples in the prompt
+
+### Question
+
+Step 7 compared a trained tagger with language models that had seen no examples.
+Does the 7B model catch up when its prompt holds a few?
+
+### Method
+
+`experiments/fewshot_benchmark.py`: the model, requests, fields and scoring of
+Step 7, with 10 labelled requests of the same kind given as earlier turns of the
+chat. Ten was chosen over 20 on 35 development requests (checked F1 0.876 against
+0.855). The plan was committed in `c23e043` before the test run. The rule: the
+model has caught up if it is less than 5 points behind the tagger trained on all
+labels.
+
+### Results
+
+| system | labelled requests per kind | F1 | median s per request |
+| --- | --- | --- | --- |
+| tagger | all (13,710 in total) | 0.956 | 0.0003 |
+| Qwen2.5 7B, checked | 10 | 0.895 | 9.7 |
+| Qwen2.5 7B, checked (Step 7) | 0 | 0.777 | 18.0 |
+| tagger | the same 10 | 0.453 | under 0.001 |
+
+**Primary.** The model with examples minus the full tagger: -0.061 (95% interval
+-0.092 to -0.031). **The rule is not met**, by about one point.
+
+Secondary: ten examples were worth 11.8 points to the model (8.1 to 15.4). On the
+same ten examples the model beat the tagger by 44.2 points (39.3 to 49.1).
+
+### Discussion
+
+**Observation.** Against the exploratory curve of Step 7, the tagger needs between
+200 (0.881) and 500 (0.919) labelled requests per kind to pass the model with
+ten. Step 7 reported 50 to 100, which holds only for a model without examples.
+**The decision in Step 7 that about 100 are enough is replaced by this figure.**
+
+**Observation.** Values that were not in the request fell from 84 to 6. Those six
+are rewordings, such as "two Am" to "2 Am", or a head count, not inventions.
+
+**Observation.** The model with examples was faster, because the examples taught
+it to leave out absent fields: 21 tokens per reply against 54.
+
+### Caveats
+
+- The test requests were used once before, in Step 7. No choice was made on them.
+- One set of ten examples. Another set could move the score.
+- Examples were available for every kind of request, and the kind was given.
+
+### Conclusion
+
+With few labels, put them in the prompt of a language model. With several hundred
+per kind, train the tagger: it is better here and about 30,000 times faster.

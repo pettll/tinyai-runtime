@@ -173,7 +173,7 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - [x] **DONE** 6b: nested objects as dotted columns, `--dotted`. Nested orders take 77% fewer `o200k_base` tokens than indented JSON (TOON 4.4.0: 74%), and 76% with gaps in the records (TOON: 34%). The 7B model read nested values as well as from compact JSON (105 against 104 of 120), so the rule fixed in `7b6baf0` is met, but it stays off by default: that model missed 10 of 11 optional fields that were present, and the 1.5B model read these tables badly. See `docs/research.md`.
 - [x] **DONE** Survey of current work on token cost: `docs/related-work-context-cost.md`.
 - [x] **DONE** 7: point at values or write them out. On 210 SNIPS requests GLiNER2 scored F1 0.701 against 0.777 for Qwen2.5 7B with a source check, 76 times faster. The rule fixed in `02656fc` (less than 5 points behind) is not met, so GLiNER2 is not added. `tinyai.tagger`, trained on labels, scored 0.956 in about 0.3 ms and passed the 7B model with 50 to 100 labelled requests per kind (exploratory). See `docs/research.md`.
-- [ ] **IN PROGRESS** 7b: does the 7B model catch up when its prompt holds a few labelled examples? Plan and rule fixed in `experiments/fewshot_benchmark.py` before the test run.
+- [x] **DONE** 7b: ten labelled examples in the prompt raised the 7B model from F1 0.777 to 0.895, 6.1 points behind the full tagger, so the rule fixed in `c23e043` (less than 5) is not met. The tagger needs 200 to 500 labelled requests per kind to pass it, not the 50 to 100 reported in step 7. See `docs/research.md`.
 - [ ] **PENDING** 7c: predict the kind of request and extract its fields with the project's own predictors in one pipeline. The first composition of two primitives.
 - [ ] **PENDING** 7d: longer documents with several records.
 - [ ] **PENDING** 8 (proposed by the user on 2026-12-23): one small neural network trained on the same text as bits, bytes and base64, scored in bits per original byte. Step 1 measured counting only.
@@ -207,3 +207,4 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - 2026-12-23: step 5e done (neither hypothesis supported; one 5d comparison replicated) and step 6 command added. 165 tests pass.
 - 2026-12-23: step 6b done, 172 tests pass. TOON compared for the first time. Related-work survey added after a lead from the user (Landbase Landmark).
 - 2026-12-23: step 7 done, 178 tests pass. The tagger works as an `extract` predictor; the open span model did not meet the rule.
+- 2026-12-23: step 7b done. It corrects the advice drawn from step 7 on how many labels are enough.
