@@ -88,3 +88,12 @@ python scripts/fetch_clinc150.py --force
 - **Content**: English voice-assistant requests of seven kinds, with the words of each field marked. The `train_*_full.json` files are used for training and for 70 development requests; 30 requests per kind are drawn from the 100 in each `validate_*.json` for testing.
 - **Preprocessing**: training requests with the same text as a request under test are removed. Spaces around a marked value are dropped.
 - **How to obtain**: `python scripts/fetch_snips.py`. Never committed.
+
+## CORD v2 receipts (Step 7d)
+
+- **Source**: https://huggingface.co/datasets/naver-clova-ix/cord-v2, revision `7f0115a4b758a71d6473b8d085751692da2fef98`. Original: https://github.com/clovaai/cord.
+- **Licence**: CC BY 4.0 (dataset card and original repository, read on 2026-12-25).
+- **Credit**: Park, Shin, Lee, Lee, Surh, Seo and Lee, "CORD: A Consolidated Receipt Dataset for Post-OCR Parsing", Document Intelligence Workshop at NeurIPS 2019.
+- **Content**: 1,000 Indonesian shop receipts (800 train, 100 validation, 100 test), with OCR words, their positions and labels. Only the labelled words are given, so shop names, addresses and dates are not in the text.
+- **Preprocessing**: the words of each receipt, line by line by CORD's row numbers and left to right. An item is a menu group; its fields are its name (`menu.nm`), count (`menu.cnt`) and line price (`menu.price`), without key words. Toppings (`menu.sub_*`), unit prices, discounts and totals are not items. Images are not used.
+- **How to obtain**: `python scripts/fetch_cord.py`. Never committed.
