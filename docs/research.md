@@ -2792,3 +2792,103 @@ labels want "in six months" where the 7B model wrote "six months".
 Do not hand over by uncertainty alone. First check that the second model does
 better on exactly the requests that would be passed to it. For this reader, pass
 on refusals only, and only where letting in some off-topic requests is cheap.
+
+## Step 7d: receipts with several items
+
+### Question
+
+Steps 7 to 7e used short requests with one record each. Landmark, the product that
+prompted Step 7, is sold for documents with many records. Does pointing still
+work when each value must stay with its own record?
+
+### Setup and method
+
+CORD v2 (CC BY 4.0; Park and others, 2019): Indonesian shop receipts. Each item
+bought is a record with a name, a count and a line price; a receipt has 1 to 22.
+The text is the labelled OCR words, line by line. Scoring pairs found items with
+real ones (Hungarian method) and counts a field only inside its own item.
+
+| system | how it works | trained on CORD |
+| --- | --- | --- |
+| tagger (`tinyai.tagger`) | marks spans; the first span of each item has its own label, so it learns where items start | 800 receipts |
+| GLiNER2 base | marks spans as a list of "item" structures | no |
+| Qwen2.5 7B, Q4_K_M | writes JSON, with 3 example receipts in the prompt | no |
+
+Values not in the text were dropped for every system. Options were chosen on
+validation receipts. The plan was committed in `d4d5dbe` before any test receipt
+was read. Rule: pointing holds up on documents with several records if the
+tagger is at most 3 points behind the 7B model.
+
+Line building was chosen on training and validation labels: CORD's row numbers
+lost fewer items than splitting rows by word height (5 receipts against 11). The
+test labels of both were also seen. Either way every system reads the same text.
+
+BIO tagging of CORD receipts is not new: the dataset's authors published it in
+2019 (Hwang and others, "Post-OCR parsing: building simple and robust parser via
+BIO tagging"). What is measured here is the comparison.
+
+### Results
+
+100 test receipts, 251 items, 717 fields. Two cores of an Intel Xeon 2.10 GHz.
+
+| system | F1 | F1 ignoring which item | receipts fully right | median s per receipt | peak RSS |
+| --- | --- | --- | --- | --- | --- |
+| tagger | 0.912 | 0.922 | 67 | 0.0011 | 170 MiB |
+| Qwen2.5 7B | 0.839 | 0.840 | 50 | 35 | 6,121 MiB |
+| GLiNER2 base | 0.678 | 0.685 | 24 | 0.30 | 2,500 MiB |
+
+**Primary.** Tagger minus 7B: +0.074 (95% interval +0.037 to +0.116). **The rule
+is met**: the tagger is ahead, not behind.
+
+The 7B model took 74 minutes for the 100 receipts and wrote 7,483 tokens, about
+30 per item. The longest receipt took 165 s. The tagger holds 67,971 weights.
+
+By receipt size (F1, tagger against 7B): one item 0.910 against 0.738 (39
+receipts); two or three items 0.927 against 0.838 (44); four or more 0.898
+against 0.881 (17).
+
+### Exploratory: what the 7B model got wrong
+
+Not planned. Of its 36 wrong counts, 27 were tidied: "x1", "1X" or "1 x" written
+as "1". It also added a count of "1" to 23 items that show none, and listed
+toppings that CORD counts as part of an item. Compared by their digits only,
+counts change the result:
+
+| | F1, counts exact | F1, counts by digits |
+| --- | --- | --- |
+| tagger | 0.912 | 0.914 |
+| Qwen2.5 7B | 0.839 | 0.884 |
+| difference | +0.074 (+0.037 to +0.116) | +0.030 (-0.002 to +0.067) |
+
+### Discussion
+
+**Observation.** Grouping cost almost nothing. F1 rose by 1.0 point for the tagger
+and 0.1 for the 7B model when fields were scored without regard to their item.
+Neither system mixed up which price went with which dish.
+
+**Observation.** Most of the 7B model's deficit was the convention of copying the
+count exactly. Read for meaning, the two were close.
+
+**Observation.** The 7B model did relatively worse on short receipts, mostly by
+listing toppings as items, and nearly matched the tagger on long ones.
+
+**Interpretation.** On this task the cost of writing out values was paid in time
+and memory rather than accuracy: about 30,000 times slower and 36 times more
+memory for a similar reading.
+
+### Caveats
+
+- Only labelled words are in the text, so shop names, addresses and dates are
+  missing. Real receipts would be noisier.
+- The receipts are Indonesian, short (median 20 words) and from one dataset.
+- The tagger saw 800 labelled receipts; the 7B model saw 3.
+- One prompt for the 7B model. Telling it to copy counts as written might close
+  part of the gap; that was not tested.
+- The count-by-digits comparison was chosen after the results were seen.
+
+### Conclusion
+
+Pointing held up on documents with several records, and grouping was not the hard
+part. With labels, a 68,000-weight tagger matched or beat a 7B model at a tiny
+fraction of the cost. Without them, the 7B model is the better choice here; the
+open pointing model, GLiNER2, was well behind both.

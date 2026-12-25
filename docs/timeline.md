@@ -33,6 +33,7 @@ Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of 
 | 2026-12-23 | | 7b | Ten labelled examples in the prompt raised Qwen2.5 7B from F1 0.777 to 0.895, still 6.1 points behind the tagger trained on all labels. Corrects the number of labels the tagger needs: 200 to 500 per kind | `c23e043`; `results/fewshot_benchmark-*-20261224T001720Z.json` | none |
 | 2026-12-23 | | 7c | First composition of two predictors: `tinyai.reader` picks the kind of request and marks its fields. Two of the three parts of the rule were met; it refused 2.7% of real requests against a limit of 2% | `493a7b5`; `results/pipeline_benchmark-*-20261224T*.json` | none |
 | 2026-12-23 | | 7e | Negative result: passing the least sure 20% of requests to Qwen2.5 7B lowered F1 from 0.929 to 0.916. The reader found its own weak spots, but the larger model did worse on them | `3f188bc`; `results/handover_benchmark-20261224T021113Z.json` | none |
+| 2026-12-25 | | 7d | Receipts with several items: the tagger (F1 0.912) beat Qwen2.5 7B (0.839) and GLiNER2 (0.678). Keeping fields with the right item cost about 1 point; most of the 7B deficit was tidied counts | `d4d5dbe`; `results/receipts_benchmark-*-20261225T*.json` | none |
 
 ## Articles
 

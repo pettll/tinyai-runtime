@@ -176,7 +176,7 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - [x] **DONE** 7b: ten labelled examples in the prompt raised the 7B model from F1 0.777 to 0.895, 6.1 points behind the full tagger, so the rule fixed in `c23e043` (less than 5) is not met. The tagger needs 200 to 500 labelled requests per kind to pass it, not the 50 to 100 reported in step 7. See `docs/research.md`.
 - [x] **DONE** 7c: `tinyai.reader` and the command `tinyai-read` join two of the project's own predictors. On 487 unused requests, field F1 0.929 in 0.35 ms, 94.8% of off-topic requests refused. The rule fixed in `493a7b5` is not met: 2.7% of real requests were refused against a limit of 2%. See `docs/research.md`.
 - [x] **DONE** 7e: hand-over to Qwen2.5 7B by uncertainty. Negative result: F1 fell from 0.929 to 0.916 when the least sure 20% were passed on, because the 7B model did worse on them than the reader (41 against 54 of 91 fully right). Passing on refusals only gained 0.4 points and let in more off-topic requests. The rule fixed in `3f188bc` is not met. See `docs/research.md`.
-- [ ] **IN PROGRESS** 7d: documents with several records. CORD receipts (CC BY 4.0): every item with its name, count and price. The tagger, GLiNER2 and Qwen2.5 7B. Options and rule fixed in `experiments/receipts_benchmark.py` before any test receipt is read.
+- [x] **DONE** 7d: CORD receipts with several items. Tagger F1 0.912, Qwen2.5 7B 0.839, GLiNER2 0.678; the rule fixed in `d4d5dbe` is met. Grouping items cost about 1 point. Most of the 7B deficit was tidied counts (3.0 points with counts compared by digits). See `docs/research.md`.
 - [ ] **PENDING** 8 (proposed by the user on 2026-12-23): one small neural network trained on the same text as bits, bytes and base64, scored in bits per original byte. Step 1 measured counting only.
 - [ ] **PENDING** 6c: real payloads and a large hosted model, including whether a model reads the wrapped form. Needs an API key.
 - [ ] **PENDING** 6d: decide whether to publish the package.
@@ -211,3 +211,4 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - 2026-12-23: step 7b done. It corrects the advice drawn from step 7 on how many labels are enough.
 - 2026-12-23: step 7c done, 188 tests pass. First composition of two predictors; two of three parts of the rule met.
 - 2026-12-23: step 7e done, 189 tests pass. Negative result: a larger model is not a better fallback unless it is better on the hard requests.
+- 2026-12-25: step 7d done. Pointing holds up on documents with several records.
