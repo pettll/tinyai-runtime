@@ -177,6 +177,7 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - [x] **DONE** 7c: `tinyai.reader` and the command `tinyai-read` join two of the project's own predictors. On 487 unused requests, field F1 0.929 in 0.35 ms, 94.8% of off-topic requests refused. The rule fixed in `493a7b5` is not met: 2.7% of real requests were refused against a limit of 2%. See `docs/research.md`.
 - [x] **DONE** 7e: hand-over to Qwen2.5 7B by uncertainty. Negative result: F1 fell from 0.929 to 0.916 when the least sure 20% were passed on, because the 7B model did worse on them than the reader (41 against 54 of 91 fully right). Passing on refusals only gained 0.4 points and let in more off-topic requests. The rule fixed in `3f188bc` is not met. See `docs/research.md`.
 - [x] **DONE** 7d: CORD receipts with several items. Tagger F1 0.912, Qwen2.5 7B 0.839, GLiNER2 0.678; the rule fixed in `d4d5dbe` is met. Grouping items cost about 1 point. Most of the 7B deficit was tidied counts (3.0 points with counts compared by digits). See `docs/research.md`.
+- [x] **DONE** 7f: a stricter prompt on the receipts of step 7d. Qwen2.5 7B 0.842 against 0.839 before; the tagger stays 7.0 points ahead (95% 3.5 to 11.0), so the threshold fixed in `dc47dab` is not met. Tidied counts fell from 32 to 12, but extra items rose from 4 to 15. See `docs/research.md`.
 - [ ] **PENDING** 8 (proposed by the user on 2026-12-23): one small neural network trained on the same text as bits, bytes and base64, scored in bits per original byte. Step 1 measured counting only.
 - [ ] **PENDING** 6c: real payloads and a large hosted model, including whether a model reads the wrapped form. Needs an API key.
 - [ ] **PENDING** 6d: decide whether to publish the package.
@@ -212,3 +213,4 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - 2026-12-23: step 7c done, 188 tests pass. First composition of two predictors; two of three parts of the rule met.
 - 2026-12-23: step 7e done, 189 tests pass. Negative result: a larger model is not a better fallback unless it is better on the hard requests.
 - 2026-12-25: step 7d done. Pointing holds up on documents with several records.
+- 2026-12-26: step 7f done. The 7B model's deficit on receipts does not close with a stricter prompt.
