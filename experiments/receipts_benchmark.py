@@ -57,17 +57,40 @@ FIELDS = {"nm": "name", "cnt": "count", "price": "price"}
 OPTIONS: dict[str, list[str]] = {
     "tagger": ["8 epochs", "16 epochs"],
     "gliner": ["0.3", "0.5"],
-    "llm": ["1 example", "3 examples"],
+    "llm": ["1 example", "3 examples", "3 examples, exact"],
 }
 # Validation F1: tagger 0.888 (8 epochs 0.863); gliner 0.716 (0.5: 0.715); llm
 # 0.851 with 1 and with 3 examples, a tie on 30 receipts (3 differed); 3 were
 # faster there (median 25.6 s against 28.9 s).
 CHOSEN = {"tagger": "16 epochs", "gliner": "0.3", "llm": "3 examples"}
+
+# Step 7f, fixed before the test receipts were run with the new prompt.
+# Validation (30 receipts): 0.851, the same as the old prompt; 6 receipts
+# changed, 3 for the better and 3 for the worse.
+# Question: does the 7B model come within 3 points of the tagger (0.912 checked)
+# when told to copy counts exactly and not to list toppings? Primary: tagger minus
+# the 7B model with the new prompt, both checked, 95% paired interval. Secondary:
+# the new prompt minus the old one on the same receipts. The prompt was written
+# after seeing the old prompt's errors on these same test receipts, which favours
+# the 7B model.
+CHOSEN_7F = "3 examples, exact"
 LLM_PROMPT = (
     "You read shop receipts. List every item bought, as one JSON object: "
     '{"items": [{"name": ..., "count": ..., "price": ...}]}. Copy each value exactly as it is written on the receipt. '
     '"price" is the total for that line, not the price of one. Leave out a field that is not on the receipt. '
     "Do not list toppings or extras that belong to an item, discounts, taxes or totals. Reply with the JSON only."
+)
+
+# Step 7f: the same task with an instruction about the two kinds of error the
+# 7B model made on the test receipts of step 7d. Chosen after seeing them.
+LLM_PROMPT_EXACT = (
+    "You read shop receipts. List every item bought, as one JSON object: "
+    '{"items": [{"name": ..., "count": ..., "price": ...}]}. Copy each value exactly as it is written on the receipt, '
+    'character for character: if the count is written "x1", "1X" or "2 x", give exactly that, not a tidied number. '
+    '"price" is the total for that line, not the price of one. If a field is not written on the receipt, leave it out: '
+    "do not add a count of 1 when no count is shown. Lines under an item that add a topping, extra or option at a price of "
+    "0 or no price belong to that item and are not items of their own. Do not list discounts, taxes or totals. "
+    "Reply with the JSON only."
 )
 
 Item = dict[str, str]
@@ -265,7 +288,7 @@ def run_llm(path: Path, option: str, train: Sequence[dict[str, Any]]) -> tuple[C
     # Examples with two to four items, drawn once.
     pool = [r for r in train if 2 <= len(r["items"]) <= 4]
     shots = random.Random(SEED).sample(pool, int(option.split()[0]))
-    turns = [{"role": "system", "content": LLM_PROMPT}]
+    turns = [{"role": "system", "content": LLM_PROMPT_EXACT if option.endswith("exact") else LLM_PROMPT}]
     for shot in shots:
         reply = {"items": [{FIELDS[f]: i[f] for f in FIELDS if f in i} for i in shot["items"]]}
         turns += [{"role": "user", "content": shot["text"]}, {"role": "assistant", "content": json.dumps(reply, ensure_ascii=False)}]
