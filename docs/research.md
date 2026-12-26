@@ -2892,3 +2892,66 @@ Pointing held up on documents with several records, and grouping was not the har
 part. With labels, a 68,000-weight tagger matched or beat a 7B model at a tiny
 fraction of the cost. Without them, the 7B model is the better choice here; the
 open pointing model, GLiNER2, was well behind both.
+
+## Step 7f: a stricter prompt for the receipts
+
+### Question
+
+In Step 7d most of the 7B model's deficit came from tidying counts ("x1" written
+as "1"), adding counts that are not shown, and listing toppings as items. Does
+telling it not to do these things bring it within 3 points of the tagger?
+
+### Method
+
+The model, examples, receipts and scoring of Step 7d. The prompt adds three
+instructions: copy counts character for character, leave out a count that is not
+shown, and do not list toppings or extras as items. On 30 validation receipts it
+scored the same as the old prompt (0.851; 6 receipts changed, 3 for the better).
+The question and threshold were committed in `dc47dab` before the test run.
+
+The prompt was written after seeing the old prompt's errors on these same test
+receipts. That favours the model.
+
+### Results
+
+| | F1 (checked) | receipts fully right | items listed (251 real) | median s per receipt |
+| --- | --- | --- | --- | --- |
+| tagger (Step 7d) | 0.912 | 67 | 246 | 0.0011 |
+| Qwen2.5 7B, stricter prompt | 0.842 | 53 | 266 | 23 |
+| Qwen2.5 7B, Step 7d prompt | 0.839 | 50 | 255 | 35 |
+
+**Primary.** Tagger minus the stricter 7B: +0.070 (95% interval +0.035 to
++0.110). **The model did not come within 3 points.**
+
+Secondary: stricter minus old prompt +0.004 (-0.019 to +0.029).
+
+| errors of the 7B model | old prompt | stricter prompt |
+| --- | --- | --- |
+| counts wrong | 36 | 21 |
+| of which the same digits, tidied | 32 | 12 |
+| counts added where none is shown | 23 | 24 |
+| items listed beyond the real ones | 4 | 15 |
+
+### Discussion
+
+**Observation.** The instruction on counts was mostly followed: tidied counts fell
+from 32 to 12. The other two were not: the model still added counts, and it listed
+more toppings as items, not fewer.
+
+**Observation.** The gains and losses nearly cancelled, so the gap stayed about 7
+points, even with a prompt aimed at these exact receipts.
+
+**Interpretation.** The tagger learned the dataset's conventions from 800 examples.
+Telling the model about them in words fixed one and not the others.
+
+### Caveats
+
+- One rewording, three examples, one model. Other wordings or more examples might
+  do better.
+- These test receipts were used before, and the prompt was written from their
+  errors.
+
+### Conclusion
+
+The conclusion of Step 7d stands: on these receipts the tagger is about 7 points
+ahead, and a prompt aimed at the 7B model's errors did not change that.
