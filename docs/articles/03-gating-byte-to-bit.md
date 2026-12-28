@@ -8,7 +8,7 @@ experiment_date: 2026-09-21
 status: draft
 summary: "A byte-level uncertainty gate decides when to refine and works, but escalating to bits was the wrong target: a cheaper byte mixture beat every bit cascade."
 tags: [tinyai, prediction, adaptive-resolution, gating, enwik8, mixing]
-commit: "08ff485"
+commit: "6dd20fe"
 results_file: "results/hierarchical_benchmark-20260921T185858Z.json (gitignored, not published)"
 ---
 
@@ -96,7 +96,7 @@ Validation selected **w = 0.1** for the bit cascade. Validation bits/byte at eac
 
 ### Environment
 
-Apple M3, 8 cores, 16 GiB RAM, macOS 26.6 arm64, Python 3.14.3, numpy 2.5.3, tinyai 0.1.0, base commit `8879658` with the Step 2 sources uncommitted at the time (they were committed as `08ff485`). Seed 20250921 (used only to sample positions for the single-call latency measurement; models and evaluation are deterministic). Single run, single machine. The driver first reproduced the previous article's baselines exactly (2.5282 and 3.3397 bits/byte, to four decimal places).
+Apple M3, 8 cores, 16 GiB RAM, macOS 26.6 arm64, Python 3.14.3, numpy 2.5.3, tinyai 0.1.0, base commit `be4b5e0` with the Step 2 sources uncommitted at the time (they were committed as `6dd20fe`). Seed 20250921 (used only to sample positions for the single-call latency measurement; models and evaluation are deterministic). Single run, single machine. The driver first reproduced the previous article's baselines exactly (2.5282 and 3.3397 bits/byte, to four decimal places).
 
 ## Results
 
@@ -194,7 +194,7 @@ Recommended next step: keep the gate and change what it escalates to, namely a g
 Set up the environment (from the project README), fetch the corpus, and run the benchmark:
 
 ```text
-git checkout 08ff485
+git checkout 6dd20fe
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev,experiments]"
@@ -204,10 +204,10 @@ python experiments/hierarchical_benchmark.py
 
 Corpus checksum: `2b49720ec4d78c3c9fabaee6e4179a5e997302b3a70029f30f2d582218c024a8`. Seed: `20250921`. Result file: `results/hierarchical_benchmark-20260921T185858Z.json`.
 
-**NOTE.** The experiment ran on base commit `8879658` with the Step 2 sources uncommitted. The driver `experiments/hierarchical_benchmark.py` and `src/tinyai/hierarchy.py` were first committed in `08ff485`, so that is the commit to check out. A rerun writes a new timestamped result file and has not been done for this article.
+**NOTE.** The experiment ran on base commit `be4b5e0` with the Step 2 sources uncommitted. The driver `experiments/hierarchical_benchmark.py` and `src/tinyai/hierarchy.py` were first committed in `6dd20fe`, so that is the commit to check out. A rerun writes a new timestamped result file and has not been done for this article.
 
 ## Timeline
 
-Step 2 was defined on 2026-09-21 (`8879658`, 19:50) and the benchmark and results were committed the same day (`08ff485`, `7c18956`, 20:04), all times UTC+01:00. The experiment was run on 21 September 2026. The publication date is empty while this is a draft.
+Step 2 was defined on 2026-09-21 (`be4b5e0`, 19:50) and the benchmark and results were committed the same day (`6dd20fe`, `045912c`, 20:04), all times UTC+01:00. The experiment was run on 21 September 2026. The publication date is empty while this is a draft.
 
 **Previous:** `02-bits-versus-bytes` | **Next:** `04-adaptive-model-resolution` (not yet written) | **All:** `docs/timeline.md`

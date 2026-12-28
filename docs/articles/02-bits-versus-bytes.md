@@ -8,7 +8,7 @@ experiment_date: 2026-09-21
 status: draft
 summary: "On held-out Wikipedia XML, byte-level N-gram counting beats every bit-level context tried, and costs one prediction step per byte instead of eight."
 tags: [tinyai, prediction, n-gram, bits, bytes, cross-entropy, enwik8]
-commit: "9e333dc"
+commit: "79abaa7"
 results_file: "results/ngram_benchmark-20260921T183742Z.json (gitignored, not published)"
 ---
 
@@ -95,7 +95,7 @@ Alpha was chosen separately for each model, from the grid above, by lowest cross
 | Python | 3.14.3 |
 | numpy | 2.5.3 |
 | tinyai | 0.1.0 |
-| Base commit at run time | `53d2729`, with the benchmark sources uncommitted at the time (committed as `9e333dc`) |
+| Base commit at run time | `6b58cf6`, with the benchmark sources uncommitted at the time (committed as `79abaa7`) |
 | Seed | 20250921 |
 
 The seed is used only for sampling contexts in the latency measurement. The models themselves are deterministic. The run was a single run on a single machine.
@@ -206,7 +206,7 @@ The recommended next step is hierarchical byte-to-bit refinement before any neur
 ## Reproducing this
 
 ```text
-git checkout 9e333dc
+git checkout 79abaa7
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev,experiments]"
@@ -216,7 +216,7 @@ python experiments/ngram_benchmark.py
 
 Corpus checksum: `2b49720ec4d78c3c9fabaee6e4179a5e997302b3a70029f30f2d582218c024a8`. Seed: `20250921`. Result file: `results/ngram_benchmark-20260921T183742Z.json`.
 
-**NOTE:** the benchmark ran on base commit `53d2729` with the benchmark sources not yet committed. `experiments/ngram_benchmark.py` first appears in `9e333dc`, so that is the commit to check out. Whether a fresh run at `9e333dc` reproduces every figure was not checked for this article. The follow-up experiments reran the same code and split and reproduced the Step 1 baselines (byte N=3, N=4 and N=5) to four decimal places.
+**NOTE:** the benchmark ran on base commit `6b58cf6` with the benchmark sources not yet committed. `experiments/ngram_benchmark.py` first appears in `79abaa7`, so that is the commit to check out. Whether a fresh run at `79abaa7` reproduces every figure was not checked for this article. The follow-up experiments reran the same code and split and reproduced the Step 1 baselines (byte N=3, N=4 and N=5) to four decimal places.
 
 ## Timeline
 

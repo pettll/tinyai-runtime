@@ -8,7 +8,7 @@ experiment_date: 2026-09-21
 status: draft
 summary: "TinyAI asks whether AI can be a small, model-independent predictive layer, and sets out its vocabulary and status. A hypothesis, not a result."
 tags: [tinyai, prediction, framing, abstraction, runtime]
-commit: "3b9a4e1"
+commit: "2217c7b"
 results_file: "none (conceptual article)"
 ---
 
@@ -163,22 +163,22 @@ The next article looks closely at the first experiment: what counting alone extr
 There is no experiment to rerun. The sources are files in the repository.
 
 ```text
-git checkout 3b9a4e1
+git checkout 2217c7b
 docs/concepts.md   conceptual position, vocabulary and layer status
 README.md          core concept and MVP scope
 docs/research.md   Steps 1, 2 and 2b, the source of the numbers above
 ```
 
-Commit `3b9a4e1` introduced `docs/concepts.md`. The novelty caveat was added in later commits, so the current repository state is the fullest source for it. Result file: none (conceptual article). The numbers were checked against the text of `docs/research.md` and not rerun.
+Commit `2217c7b` introduced `docs/concepts.md`. The novelty caveat was added in later commits, so the current repository state is the fullest source for it. Result file: none (conceptual article). The numbers were checked against the text of `docs/research.md` and not rerun.
 
 ## Timeline
 
 | Date | Step | Event | Evidence (commit) |
 | --- | --- | --- | --- |
-| 2026-09-21 | concept | Core concepts and layered framing added (`docs/concepts.md`) | `3b9a4e1` |
-| 2026-09-21 | 1 | N-gram bit versus byte benchmark | `9e333dc` |
-| 2026-09-21 | 2 | Gated byte-to-bit refinement benchmark | `08ff485`, `7c18956` |
-| 2026-09-21 | 2b | Adaptive model-resolution benchmark (negative result) | `4e5a723` |
+| 2026-09-21 | concept | Core concepts and layered framing added (`docs/concepts.md`) | `2217c7b` |
+| 2026-09-21 | 1 | N-gram bit versus byte benchmark | `79abaa7` |
+| 2026-09-21 | 2 | Gated byte-to-bit refinement benchmark | `6dd20fe`, `045912c` |
+| 2026-09-21 | 2b | Adaptive model-resolution benchmark (negative result) | `83697ab` |
 
 The work was recorded on 21 September 2026. This article is a draft and has no publication date.
 

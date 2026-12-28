@@ -2,6 +2,28 @@
 
 **A CPU-first research prototype for useful AI primitives that fit on ordinary local machines.**
 
+## Research record
+
+Every result in this repository was planned before it was run. The plan, its
+threshold and its predictions were committed to git first, so the order can be
+checked in the history.
+
+| what | where |
+| --- | --- |
+| lab notebook, step by step | `docs/research.md` |
+| chronology with the commit behind each event | `docs/timeline.md` |
+| how experiments are planned, run and written up | `docs/protocol.md` |
+| datasets, licences and checksums | `docs/datasets.md` |
+| what is done and what is next | `docs/next-steps.md` |
+| blog-ready write-ups | `docs/articles/` and <https://tinyai.pettll.net> |
+
+To reproduce a result: install (`python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev,experiments]"`),
+fetch its data with the matching `scripts/fetch_*.py` (each checks a pinned
+revision or checksum), then run the experiment script named in its notebook
+entry. Raw result files are written to `results/`, which is not committed.
+
+To cite this work, see `CITATION.cff`.
+
 ## Core concept
 
 > **TinyAI is exploring whether AI can be treated as a computational substrate rather than a model.**
@@ -333,6 +355,7 @@ tinyai-runtime/
 ├── .gitignore
 ├── LICENSE           (Apache License 2.0)
 ├── NOTICE
+├── CITATION.cff
 ├── src/
 │   └── tinyai/
 │       ├── __init__.py

@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this software or its results, please cite it as below."
+title: "TinyAI Runtime: small predictive primitives for local AI on CPUs"
+type: software
+authors:
+  - given-names: Peter
+    family-names: Müller
+    orcid: "https://orcid.org/0009-0005-3712-9910"
+license: Apache-2.0
+repository-code: "https://github.com/pettll/tinyai-runtime"
+url: "https://tinyai.pettll.net"
+version: 0.1.0
+keywords:
+  - small models
+  - CPU inference
+  - span tagging
+  - information extraction
+  - pre-registration

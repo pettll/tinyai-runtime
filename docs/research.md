@@ -94,7 +94,7 @@ prediction steps, latency and memory?
 - **Seed:** 20250921 (used only for the sampling of contexts in the latency
   measurement; the models themselves are deterministic).
 - **Hardware and runtime:** Apple M3, 8 cores, 16 GiB RAM, macOS 26.6 arm64,
-  Python 3.14.3, numpy 2.5.3, tinyai 0.1.0, commit `53d2729`.
+  Python 3.14.3, numpy 2.5.3, tinyai 0.1.0, commit `6b58cf6`.
 - **Raw results:** `results/ngram_benchmark-20260921T183742Z.json` (gitignored),
   produced by `experiments/ngram_benchmark.py`. Single run, single machine.
 
@@ -279,7 +279,7 @@ sequential-work frontier?
 - **Seed:** 20250921 (used only to sample positions for the single-call latency
   measurement; the models and the evaluation are deterministic).
 - **Hardware and runtime:** Apple M3, 8 cores, 16 GiB RAM, macOS 26.6 arm64,
-  Python 3.14.3, numpy 2.5.3, tinyai 0.1.0, commit `8879658` (plus the
+  Python 3.14.3, numpy 2.5.3, tinyai 0.1.0, commit `be4b5e0` (plus the
   uncommitted step 2 sources listed below).
 - **Raw results:** `results/hierarchical_benchmark-20260921T185858Z.json`
   (gitignored), produced by `experiments/hierarchical_benchmark.py`. Single run,
@@ -555,7 +555,7 @@ The frozen Step 1 split, unchanged: `data/enwik8` bytes 1,000,000 to 9,000,000,
 split contiguously into 80 per cent train (1,000,000-7,400,000), 10 per cent
 validation (7,400,000-8,200,000) and 10 per cent test (8,200,000-9,000,000).
 Corpus SHA-256 `2b49720ec4d78c3c9fabaee6...` (full value in the results file).
-Seed 20250921. Provenance: the first run (`results/model_resolution_benchmark-20260921T191626Z.json`) recorded base commit `d9d0aaa`; the Step 2b sources were uncommitted at the time and were committed immediately afterwards (see `docs/timeline.md`). Two further runs (base commits `c8f644e` and later) reproduced every non-timing number identically. Count-based byte models only, orders N = 2 to 6, additive
+Seed 20250921. Provenance: the first run (`results/model_resolution_benchmark-20260921T191626Z.json`) recorded base commit `e1198af`; the Step 2b sources were uncommitted at the time and were committed immediately afterwards (see `docs/timeline.md`). Two further runs (base commits `5cc80d3` and later) reproduced every non-timing number identically. Count-based byte models only, orders N = 2 to 6, additive
 smoothing, unseen contexts backing off to the smoothed unigram.
 
 Discipline. Every smoothing alpha, every gate signal, every threshold, every
@@ -907,7 +907,7 @@ out-of-scope detection, which is a large part of what CLINC150 exists to
 measure.
 
 Hardware: Apple M3, 8 cores, 17,179,869,184 bytes RAM, macOS-26.6-arm64.
-Python 3.14.3, numpy 2.5.3, git commit `42c2567`. Seed 20250921, recorded for
+Python 3.14.3, numpy 2.5.3, git commit `ff4763c`. Seed 20250921, recorded for
 provenance only: nothing in this driver is stochastic, since fitting is a
 deterministic count, selection is a deterministic argmax with a documented
 tie-break, and prediction is deterministic.
@@ -1231,7 +1231,7 @@ Raw results: `results/semantic_benchmark-20260922T095455Z.json` (headline run),
 written by the existing driver, which covers both families in one file.
 Command: `python experiments/semantic_benchmark.py`. Hardware and runtime as
 recorded in that file: Apple M3, 8 cores, 17,179,869,184 bytes RAM,
-macOS-26.6-arm64, Python 3.14.3, numpy 2.5.3, git commit `e71b7d7`.
+macOS-26.6-arm64, Python 3.14.3, numpy 2.5.3, git commit `4b9a318`.
 
 Validation, used for selection only (3,000 examples):
 
@@ -1500,7 +1500,7 @@ rather than folded into the locked protocol.
 
 Raw results: `results/semantic_convergence_check-20260922T101856Z.json`. Same
 corpus SHA-256 `36923c...d56e0`, same Apple M3 / macOS-26.6-arm64 / Python
-3.14.3 / numpy 2.5.3, git commit `51ead38`.
+3.14.3 / numpy 2.5.3, git commit `7f394bb`.
 
 | | Cap 300 (3d's locked configuration) | Cap 3,000 (diagnostic refit) |
 | --- | --- | --- |
@@ -1558,7 +1558,7 @@ factor of two, and its cost was understated by an order of magnitude.
 #### 1. Quality and cost comparison (predictor quality only)
 
 All 3c and 3d figures come from the **same benchmark run**,
-`results/semantic_benchmark-20260922T095455Z.json` (git commit `e71b7d7`), so
+`results/semantic_benchmark-20260922T095455Z.json` (git commit `4b9a318`), so
 the two families were measured on the same machine in the same process; the 3c
 latency figures therefore differ very slightly from those quoted in the 3c
 section above, which came from that section's own earlier run. The cap-3,000
@@ -1964,7 +1964,7 @@ structurally distant from a bag of words.
 - **Hardware**: Intel Xeon 2.10 GHz, 2 cores, 8.4 GB RAM, Linux x86-64, Python
   3.13.18, numpy 2.5.5. This is not the Apple M3 used in Steps 1 to 3, so timings
   are not comparable with earlier steps.
-- **Commit**: base `bb44f75`, Step 5 sources uncommitted at the time. Base seed
+- **Commit**: base `c185811`, Step 5 sources uncommitted at the time. Base seed
   20250921.
 
 ### Method
@@ -2095,7 +2095,7 @@ and can structured data be compacted losslessly for any input (5c)?
 ### Setup and method
 
 Dataset, typo model, tokenisers, seed and hardware are those of Step 5. Base
-commit `9f328c2`, sources uncommitted at run time.
+commit `b3a4884`, sources uncommitted at run time.
 
 - **5b.** `NoisyChannelSpeller` gained a `lexicon` (words that are never changed;
   here the most frequent English words of `wordfreq` 3.1.1, code Apache-2.0,
@@ -2307,7 +2307,7 @@ Models, runtime and machine are those of Step 5d. New seed (20251223), ten new
 payloads of 20 records. Each payload has 18 questions: twelve **missing** (six
 yes, six no, no repeats), three **lookup** and three **reverse**. Four formats;
 the system prompt explains how each table marks a gap. The hypotheses, tests and
-decision rule were committed in `a7f4ec1` before any model output was seen:
+decision rule were committed in `159c6be` before any model output was seen:
 
 - **H1**, 7B, "missing" questions: the empty-cell table is worse than compact JSON.
 - **H2**, 7B, "missing" questions: the "none" table is better than the empty-cell table.
@@ -2406,7 +2406,7 @@ on generated values, and the reading test decodes every payload before use.
 with two nested objects that share field names, so that an answer from the wrong
 object is visible. 180 questions per format: 120 nested, 30 flat, 30 on whether
 an optional nested field is present. The hypotheses and the rule were committed in
-`c73a3f6` before any model run: dotted columns may be used automatically only if
+`b3057dc` before any model run: dotted columns may be used automatically only if
 the 7B model is less than 5 points behind both other compact forms on nested
 questions.
 
@@ -2491,7 +2491,7 @@ custom intents (CC0), seven kinds, 210 test requests with 553 marked values.
 
 The zero-shot systems saw the same field names and descriptions. Options were
 chosen on development requests from the training files. The options, the primary
-comparison and the rule were committed in `4299eda` before any test request was
+comparison and the rule were committed in `679c04f` before any test request was
 run. A value is right only if it equals the marked words, ignoring case.
 
 "Checked" drops each value that does not appear in the request. It costs nothing
@@ -2579,7 +2579,7 @@ Does the 7B model catch up when its prompt holds a few?
 `experiments/fewshot_benchmark.py`: the model, requests, fields and scoring of
 Step 7, with 10 labelled requests of the same kind given as earlier turns of the
 chat. Ten was chosen over 20 on 35 development requests (checked F1 0.876 against
-0.855). The plan was committed in `b584853` before the test run. The rule: the
+0.855). The plan was committed in `6041e77` before the test run. The rule: the
 model has caught up if it is less than 5 points behind the tagger trained on all
 labels.
 
@@ -2642,7 +2642,7 @@ and 7b, and on the 1,000 `oos_test` requests of CLINC150, about subjects in no
 training data. Options were chosen on 700 other real requests and 200 other
 off-topic ones. Word pairs, the confidence limit and the agreement check were
 added while looking at that practice data. Everything was then fixed in
-`01a8e11`.
+`6028073`.
 
 ### Results
 
@@ -2737,7 +2737,7 @@ of the 85 wrong readings, so the signal finds mistakes.
 
 The 7B model used the prompts of Steps 7b and 7c, ten examples per kind, and
 values not in the text were dropped. Requests: the 487 real ones of Step 7c and
-100 of its off-topic ones. Cut-offs and rule were fixed in `aa4c42b`.
+100 of its off-topic ones. Cut-offs and rule were fixed in `15c4ad2`.
 
 ### Results
 
@@ -2815,7 +2815,7 @@ real ones (Hungarian method) and counts a field only inside its own item.
 | Qwen2.5 7B, Q4_K_M | writes JSON, with 3 example receipts in the prompt | no |
 
 Values not in the text were dropped for every system. Options were chosen on
-validation receipts. The plan was committed in `c5d7e6a` before any test receipt
+validation receipts. The plan was committed in `bdfa879` before any test receipt
 was read. Rule: pointing holds up on documents with several records if the
 tagger is at most 3 points behind the 7B model.
 
@@ -2907,7 +2907,7 @@ The model, examples, receipts and scoring of Step 7d. The prompt adds three
 instructions: copy counts character for character, leave out a count that is not
 shown, and do not list toppings or extras as items. On 30 validation receipts it
 scored the same as the old prompt (0.851; 6 receipts changed, 3 for the better).
-The question and threshold were committed in `e07a1bb` before the test run.
+The question and threshold were committed in `521ce9a` before the test run.
 
 The prompt was written after seeing the old prompt's errors on these same test
 receipts. That favours the model.
@@ -2970,7 +2970,7 @@ do better on bits, or on base64, than on bytes?
 One network, trained the same way on the same text written three ways: bytes
 (256 symbols), base64 (64 symbols, 4 per 3 bytes) and bits (2 symbols, most
 significant bit first, 8 per byte). The plan, network and threshold were
-committed in `b14e30e` before any test score was seen
+committed in `cf074cd` before any test score was seen
 (`experiments/neural_representation_benchmark.py`).
 
 - **Data:** enwik8, the frozen Step 1 slices cut to whole 3-byte groups:
@@ -3107,7 +3107,7 @@ supports, and the macOS 14 operation set for the lookup layer).
   window per byte), CPU, GPU and Neural Engine power from `powermetrics` over
   about 10 s, minus a reading at rest, and test bits per byte at batch 4,096.
 - **Machine:** Apple M3, macOS 27.3.1, Python 3.13.9, numpy 2.5.5,
-  coremltools 9.0, commit `325a196` (the run file records `e0bbf3d`, the same commit before the authorship rewrite). Laptop in normal use, one run. Raw
+  coremltools 9.0, commit `6cc07c0` (the run file records `e0bbf3d`, the same commit before the authorship rewrite). Laptop in normal use, one run. Raw
   results: `results/npu/npu_benchmark-20261228T124553Z.json` (gitignored).
 
 ### Results
@@ -3191,7 +3191,7 @@ choice matters: handing over the "unsure" requests made results worse.
 
 ### Method
 
-Fixed in `experiments/uncertainty_benchmark.py` (`bd7c8a2`) before any score
+Fixed in `experiments/uncertainty_benchmark.py` (`2dff123`) before any score
 was computed. Signals: `top` (1 minus the probability of the chosen answer),
 `entropy`, `margin` (second probability minus first), the tagger's smallest
 max-marginal margin (`tagger`, reader only) and the mean of the ranks of `top`
