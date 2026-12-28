@@ -5,9 +5,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 git pull --ff-only
-python3 -m venv .venv-npu
+# coremltools 9.0 ships its native Core ML parts only for some Python versions,
+# not 3.14, so use an older Python.
+PY=""
+for v in 3.13 3.12 3.11; do
+  if command -v "python$v" >/dev/null; then PY="python$v"; break; fi
+  if [ -x "/opt/homebrew/opt/python@$v/bin/python$v" ]; then PY="/opt/homebrew/opt/python@$v/bin/python$v"; break; fi
+done
+if [ -z "$PY" ]; then
+  echo "Needs Python 3.11 to 3.13 for Core ML. Install one with: brew install python@3.12"
+  exit 1
+fi
+echo "Using $PY"
+"$PY" -m venv --clear .venv-npu
 .venv-npu/bin/pip install -q --upgrade pip
 .venv-npu/bin/pip install -q "coremltools==9.0" numpy
+.venv-npu/bin/python -c "import coremltools.libcoremlpython" || { echo "coremltools has no Core ML parts for this Python"; exit 1; }
 echo "The energy readings need your Mac password once:"
 sudo -v
 ( while true; do sudo -n true; sleep 50; done ) &
