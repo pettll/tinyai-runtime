@@ -3156,8 +3156,9 @@ Wider networks (speed, best Neural Engine setting against best CPU setting):
 
 **Observation.** For the project's own network, Core ML on the CPU at float16
 was the fastest setting at every batch size, about 24 times numpy at batch
-4,096. The Neural Engine only paid off for the 2,048-wide network, about 30
-times larger, and stopped paying off again at 8,192.
+4,096. The Neural Engine only paid off for the 2,048-wide network, about 9
+times larger (5.5 million parameters against 0.6 million), and stopped
+paying off again at 8,192 (72 million, about 120 times larger).
 
 **Interpretation.** At this size the work is too small to cover the cost of
 moving data to the Neural Engine and back, and the operations it cannot run
@@ -3177,4 +3178,4 @@ CPU path (Core ML's float16 kernels), not from the NPU.
 
 No. For networks of the size this project uses, the Neural Engine was slower
 than the CPU, and the energy reading could not show a real saving. CPU stays the
-target, and NPUs stay out of scope unless the models grow about thirtyfold.
+target, and NPUs stay out of scope unless the models grow about tenfold.
