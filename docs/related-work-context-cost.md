@@ -45,10 +45,7 @@ handling of gaps is the part to measure.
 
 ## Landmark: do not generate what is already in the source
 
-The user recalled a post by Ashton Kutcher about ending a tax on tokens. It is
-his reply of 2026-12-17 to the launch of Landmark by Landbase, a company his
-former firm Sound Ventures invested in. He called the cost of having a model copy
-out text the "retyping tax". <https://x.com/danielsaks/status/2133608173156302888>
+Landbase launched Landmark in December 2026.
 
 Landmark extracts records from a document by returning positions in the source
 and generates no text. Landbase states a price of 0.042 US dollars per million
