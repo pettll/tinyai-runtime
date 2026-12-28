@@ -110,9 +110,10 @@ def build_coreml(p: dict[str, np.ndarray], batch: int, precision: str, units: st
     from coremltools.converters.mil import Builder as mb
     from coremltools.converters.mil.mil import types
 
-    @mb.program(input_specs=[mb.TensorSpec(shape=(batch, CONTEXT), dtype=types.int32)])
+    @mb.program(input_specs=[mb.TensorSpec(shape=(batch, CONTEXT), dtype=types.int32)],
+                opset_version=ct.target.macOS14)
     def prog(x):
-        h = mb.gather(x=p["emb"], indices=x, axis=0)
+        h = mb.gather(x=p["emb"], indices=x, axis=0, validate_indices=False)
         h = mb.reshape(x=h, shape=[batch, CONTEXT * EMBED])
         h = mb.gelu(x=mb.linear(x=h, weight=p["w1"].T.copy(), bias=p["b1"]), mode="TANH_APPROXIMATION")
         h = mb.gelu(x=mb.linear(x=h, weight=p["w2"].T.copy(), bias=p["b2"]), mode="TANH_APPROXIMATION")
