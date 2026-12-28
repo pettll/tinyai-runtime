@@ -3272,3 +3272,153 @@ uncertainty of the stage that decides the answer, not a mixture.
 `Prediction.uncertainty` should be 1 minus the top probability: as good as or
 better than entropy and margin on both predictors, and already what
 `min_confidence` uses. Joining signals across stages bought nothing measurable.
+
+## Step 11: labels written by a large model
+
+**Status: PLAN, approved on 2026-12-28. The model has not been run.** The plan is
+fixed by the commit that adds `experiments/distillation_benchmark.py`, before
+any test request is scored. The driver was checked on development requests with
+a stand-in for the model.
+
+### Question
+
+Step 7b ended with a rule of thumb: with few labels, put them in the prompt of
+the 7B model; with several hundred per kind, train the tagger. Can the 7B model
+remove that gap by labelling the requests itself? If ten human labels per kind
+and a pile of unlabelled requests are enough, the large model is needed once,
+to label, and never again at run time.
+
+### Novelty, stated plainly
+
+Mechanism, in plain words: a large model marks the fields in unlabelled
+requests, and a small model is trained on its answers.
+
+Established as:
+
+- **Knowledge distillation**: Hinton, Vinyals and Dean, "Distilling the
+  Knowledge in a Neural Network", 2015, https://arxiv.org/abs/1503.02531. That
+  work trains on the teacher's probabilities. Training on the teacher's written
+  output, as here, is closer to Kim and Rush, "Sequence-Level Knowledge
+  Distillation", EMNLP 2016, https://aclanthology.org/D16-1139/.
+- **Language models as annotators**: Zhang, Li, Ma, Zhou and Zou, "LLMaAA:
+  Making Large Language Models as Active Annotators", Findings of EMNLP 2023,
+  https://aclanthology.org/2023.findings-emnlp.872/. On entity and relation
+  extraction, its abstract reports small models that outperform their teacher
+  within hundreds of labelled examples.
+- **The same for slot filling**: Rana, Hacioglu, Gopalan and Boothalingam,
+  "Zero-shot Slot Filling in the Age of LLMs for Dialogue Systems", COLING 2025
+  Industry Track, https://aclanthology.org/2025.coling-industry.59/.
+
+A warning from the same literature: Lu and Smith, "Feeding LLM Annotations to
+BERT Classifiers at Your Own Risk", 2025, https://arxiv.org/abs/2504.15432,
+report lower and less stable scores than with gold labels in text
+classification.
+
+Also known as: pseudo-labelling, weak supervision, teacher and student. The
+control below, in which the small model labels for itself, is self-training
+(Yarowsky, ACL 1995, https://aclanthology.org/P95-1026/, is an early case).
+
+What is NOT claimed as new: any of this. What is left is a measurement: whether
+it works when the student is a perceptron with under 200,000 weights, on a CPU,
+and what the labels cost.
+
+Checked on 2026-12-28 from the arXiv and ACL Anthology entries (titles, authors,
+abstracts where given). Not verified: the full papers were not read, and no
+search was made for a perceptron or CRF student.
+
+### Method
+
+Two parts. Only part A is planned in full.
+
+- **A. Label.** The 7B model marks the fields in real SNIPS requests whose human
+  labels are hidden from it. Both taggers see the same requests, so a difference
+  in score comes from the labels alone.
+- **B. Write.** The model invents the requests as well. This adds a second
+  cause, wording that is unlike real requests, so it waits for A.
+
+**Data.** SNIPS (CC0), seven kinds. Steps 7 and 7c used 697 of the 700
+validation requests, so the test is new: 100 requests per kind (700) drawn from the training
+files with a fixed seed. Left out of the draw: the 70 development requests, the
+ten prompt examples per kind and any text that also occurs in the validation
+files. Requests with the same text as a test request are removed from training.
+The unlabelled pool is 500 other training requests per kind (3,500), in a fixed
+order, so that smaller sizes are subsets of larger ones.
+
+**Teacher.** Qwen2.5-7B-Instruct Q4_K_M (the files and hashes of Step 5d) with
+the prompt and the ten human-labelled examples per kind of Step 7b, unchanged.
+Nothing is tuned, so no development run is needed. Greedy decoding, CPU only.
+
+**From answers to marks.** The teacher writes values, and the tagger needs
+positions. Each value is matched to the request ignoring case, on word
+boundaries, longest value first, first free place wins. A value that is not
+found is dropped and counted. A request left with no value is kept as one with
+no fields.
+
+**Systems**, all told the kind of request, as in Step 7:
+
+| name | trained on, per kind | purpose |
+| --- | --- | --- |
+| `teacher` | ten examples in the prompt | what is being copied |
+| `human-10` | the ten human labels | what the user has at the start |
+| `self` | the ten, plus 500 labelled by `human-10` | does the large model matter? |
+| `distilled` | the ten, plus 500 labelled by the teacher | the system under test |
+| `human` | the ten, plus the same 500 with human labels | the target |
+| `human-matched` | as `human`, but passed through the matching step | cost of the matching alone |
+
+`distilled` and `human` are also trained with 50, 100 and 200 requests per kind.
+Tagger: 8 epochs, as before, with five training seeds.
+
+**Measure.** Micro-F1 on exact values, ignoring case, as in Step 7; the teacher
+is scored after the source check. For the taggers, counts are added up over the
+five seeds. Intervals are 95%, from 10,000 paired resamples of the test
+requests.
+
+### Rule
+
+**Primary:** F1 of `distilled` minus F1 of `human`, at 500 per kind. **The labels
+are good enough if `distilled` is less than 5 points behind.** This is the limit
+used in Steps 7 and 7b, applied to the measured difference; the interval is
+reported beside it.
+
+- **Met:** recommend labelling with the 7B model where unlabelled requests
+  exist, and plan part B.
+- **Not met:** keep the advice of Step 7b. Part B is not started, because
+  invented requests would carry the same labelling mistakes and more.
+
+Secondary, none of which changes the decision:
+
+1. `distilled` minus `teacher`: does the copy keep up with the original?
+2. `distilled` minus `self`: if it is near zero, the large model added nothing.
+3. How many human labels per kind `distilled` is worth, read off the `human`
+   curve.
+4. `human` minus `human-matched`: how much of the gap is the matching step.
+5. The teacher's own F1 on the pool, and which fields it gets wrong.
+6. Cost: labelling time, peak RSS, and tagger time per request.
+
+### Predictions
+
+Written before any run; they are guesses. `distilled` lands between 0.85 and
+0.89, about 4 to 6 points behind `human`, so the rule could go either way. It
+does not pass the teacher. `self` gains less than 5 points over `human-10`. The
+matching step costs less than 1 point.
+
+### Cost and setup
+
+- 4,200 teacher requests (3,500 to label, 700 to score). At the 9.7 s per
+  request of Step 7b, on two Xeon cores, that is about 11 hours. The M3 has not
+  been timed: the first 20 development requests are used for timing only. The
+  run saves as it goes and can be stopped and resumed.
+- The model file is 4.7 GB and peak RSS was about 6 GiB in Step 7. The Mac has
+  16 GB of memory and had 11 GB of free disk on 2026-12-28, so space is tight.
+- PENDING: `llama-cpp-python` is not installed on the Mac. Step 5d used 0.3.38.
+
+### Known limits
+
+- SNIPS has been public for years, so the teacher may have seen it in training.
+  This cannot be checked, and it would flatter the teacher's labels.
+- The test requests come from the same collection as the pool. Other wording
+  would be harder for both taggers.
+- One teacher, one data set, one set of ten examples, English only.
+- The test requests were training data in Steps 7 to 7e. All taggers here are
+  trained afresh without them, but the choice of features and epochs was made
+  when they were in use.

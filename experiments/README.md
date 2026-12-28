@@ -236,3 +236,18 @@ stopped run continues from its last finished payload.
 Step 5e repeats the presence questions of step 5d on new records, with a table
 whose gaps say "none". Step 6 counts tokens for `tinyai-compact` on synthetic
 API-shaped payloads.
+
+## distillation_benchmark.py
+
+Step 11, part A: the 7B model labels requests and the tagger is trained on its
+answers. Needs the SNIPS files, `llama-cpp-python` and the two model files of
+Step 5d, whose hashes are checked. On a Mac, build `llama-cpp-python` with
+`CMAKE_ARGS="-DGGML_METAL=off"` so that only the CPU is used.
+
+```bash
+python experiments/distillation_benchmark.py label MODEL.gguf --timing  # 20 development requests
+python experiments/distillation_benchmark.py label MODEL.gguf           # hours; carries on if stopped
+python experiments/distillation_benchmark.py score
+```
+
+`--dry-run` on `label` and then `score` checks the harness without a model.

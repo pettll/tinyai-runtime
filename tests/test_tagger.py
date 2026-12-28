@@ -1,6 +1,6 @@
 import pytest
 
-from tinyai.tagger import Span, SpanTagger, _shape
+from tinyai.tagger import Span, SpanTagger, _shape, locate_values
 
 CITIES = ["Leeds", "York", "Bath", "New York", "Truro"]
 TIMES = ["today", "at noon", "tomorrow"]
@@ -67,3 +67,22 @@ def test_margin_matches_trying_every_marking() -> None:
         best, chosen = max(scored)
         expected = min(best - max(s for s, tags in scored if tags[i] != chosen[i]) for i in range(len(words)))
         assert model.margin(text) == pytest.approx(expected)
+
+
+def test_locate_values_ignores_case_and_spacing() -> None:
+    spans, lost = locate_values("Play  New   York by Ana", {"track": "new york", "artist": "ana"})
+    assert spans == [Span("track", 6, 16), Span("artist", 20, 23)] and lost == []
+
+
+def test_locate_values_needs_word_boundaries() -> None:
+    assert locate_values("a scarf in the car", {"thing": "car"}) == ([Span("thing", 15, 18)], [])
+    assert locate_values("a scarf", {"thing": "car"}) == ([], ["thing"])
+
+
+def test_locate_values_places_the_longest_first_without_overlap() -> None:
+    spans, lost = locate_values("York in New York", {"state": "York", "city": "New York", "again": "York"})
+    assert spans == [Span("again", 0, 4), Span("city", 8, 16)] and lost == ["state"]
+
+
+def test_locate_values_handles_symbols_and_blanks() -> None:
+    assert locate_values("rate it 5 (five)!", {"note": "(five)!", "none": "  "}) == ([Span("note", 10, 17)], ["none"])

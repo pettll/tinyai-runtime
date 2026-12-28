@@ -21,6 +21,27 @@ class Span(NamedTuple):
     end: int
 
 
+def locate_values(text: str, values: Mapping[str, str]) -> tuple[list[Span], list[str]]:
+    """Find written values in ``text``: the spans, and the fields whose value has no place.
+
+    Case is ignored and runs of white space count as one space. A value must
+    start and end at a word boundary. Longer values are placed first, each at
+    its first free position, so spans never overlap.
+    """
+    spans: list[Span] = []
+    lost: list[str] = []
+    for field, value in sorted(values.items(), key=lambda item: (-len(item[1].strip()), item[0])):
+        words = value.split()
+        pattern = r"\s+".join(map(re.escape, words))
+        places = re.finditer(rf"(?<!\w){pattern}(?!\w)", text, re.IGNORECASE) if words else iter(())
+        free = next((m for m in places if all(m.end() <= s.start or m.start() >= s.end for s in spans)), None)
+        if free is None:
+            lost.append(field)
+        else:
+            spans.append(Span(field, free.start(), free.end()))
+    return sorted(spans, key=lambda s: s.start), sorted(lost)
+
+
 def _shape(word: str) -> str:
     """Runs of one kind of character collapse: ``McDonald's`` is ``AaAa'a``, ``2017`` is ``9``."""
     kinds = ["9" if c.isdigit() else "A" if c.isupper() else "a" if c.isalpha() else c for c in word]
