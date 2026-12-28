@@ -36,6 +36,7 @@ Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of 
 | 2026-12-25 | | 7d | Receipts with several items: the tagger (F1 0.912) beat Qwen2.5 7B (0.839) and GLiNER2 (0.678). Keeping fields with the right item cost about 1 point; most of the 7B deficit was tidied counts | `c5d7e6a`; `results/receipts_benchmark-*-20261225T*.json` | none |
 | 2026-12-26 | | 7f | A stricter prompt for Qwen2.5 7B on the receipts: 0.842 against 0.839. Fewer tidied counts, more extra items; the tagger stays 7 points ahead | `e07a1bb`; `results/receipts_benchmark-qwen2.5-7b-instruct-q4_k_m-00001-of-00002-20261226T122221Z.json` | none |
 | 2026-12-27 | | 8 | One small network on the same text as bytes, bits and base64: 2.226, 2.578 and 2.640 bits per byte. Bytes stay the unit; the rule is not met for bits or base64 | `b14e30e`; `results/neural_repr/summary.json` | none (could extend 02) |
+| 2026-12-28 | | 9 | The byte network on the M3's Neural Engine through Core ML: never faster than Core ML on the CPU at float16; energy reading inconclusive. No NPU path | `325a196`; `results/npu/npu_benchmark-20261228T124553Z.json` | none |
 
 ## Articles
 
