@@ -3080,3 +3080,101 @@ No. A small trained network does far better on bits than counting did, but on
 the same text it still predicts bytes best, by 0.35 bits per byte over bits and
 0.41 over base64. Bytes stay the unit for the project's small predictors, and
 step 8b (a bigger model for bits or base64) is not justified by these numbers.
+
+## Step 9: the byte network on a neural processing unit
+
+### Question
+
+Proposed by the user on 2026-12-28. The project targets the CPU. Do its small
+models gain enough from an NPU (here the Apple Neural Engine, reached through
+Core ML) to justify a separate code path in a future runtime?
+
+### Method
+
+Fixed in `experiments/npu_benchmark.py` before any run on the Mac (plan merged
+in #7; two fixes before the measured run: a Python version that coremltools
+supports, and the macOS 14 operation set for the lookup layer).
+
+- **Models:** the Step 8 byte network retrained in the cloud with seed 1 (test
+  2.22586 bits per byte, as in Step 8; numpy on the Mac gives the same), and the
+  same shape with hidden layers of 2,048 (`wide2k`) and 8,192 (`wide8k`),
+  random weights, for timing only.
+- **Settings:** numpy on the CPU (float32), and Core ML with compute units
+  CPU_ONLY, CPU_AND_GPU, CPU_AND_NE and ALL, at float16 and float32, with
+  batches of 1, 64 and 4,096 windows. Where Core ML planned each operation is
+  read from its compute plan.
+- **Measures:** median and 95th percentile latency, bytes per second (one
+  window per byte), CPU, GPU and Neural Engine power from `powermetrics` over
+  about 10 s, minus a reading at rest, and test bits per byte at batch 4,096.
+- **Machine:** Apple M3, macOS 27.3.1, Python 3.13.9, numpy 2.5.5,
+  coremltools 9.0, commit `325a196` (the run file records `e0bbf3d`, the same commit before the authorship rewrite). Laptop in normal use, one run. Raw
+  results: `results/npu/npu_benchmark-20261228T124553Z.json` (gitignored).
+
+### Results
+
+Trained network, best setting of each kind (bytes per second):
+
+| batch | best CPU setting | best setting with Neural Engine work | ratio |
+| --- | --- | --- | --- |
+| 1 | Core ML CPU, float16: 14,545 | none: Core ML planned every operation on the CPU | n/a |
+| 64 | Core ML CPU, float16: 771,084 | ALL, float16: 161,006 | 0.21 |
+| 4,096 | Core ML CPU, float16: 1,706,578 | ALL, float16: 1,037,444 | 0.61 |
+
+For comparison, numpy managed 12,170, 123,871 and 70,619 bytes per second at
+the three batch sizes. With the Neural Engine, Core ML placed 8 of the 15
+operations there and kept the lookup, reshapes and casts on the CPU.
+
+Test bits per byte at batch 4,096: float32 on any unit 2.22586; float16 on the
+CPU 2.22879 (+0.0029); float16 with the Neural Engine 2.22908 (+0.0032).
+
+**Primary.** Speed: the Neural Engine was never faster than the best CPU
+setting for the trained network, let alone twice as fast. Energy: computed as
+planned (power minus the reading at rest, per byte), the best Neural Engine
+setting at batch 4,096 used 90 nJ per byte against 742 for the CPU, which
+meets the letter of the rule. That reading is not trustworthy: 23 of the 81
+settings drew less power than the reading at rest, so the rest reading was off
+by more than the differences being measured (this setting was 56 mW above it).
+**The speed part of the rule is not met; the energy part is inconclusive.**
+No NPU path is added.
+
+Predictions: one window at a time, the Neural Engine was no faster than the
+CPU (correct; Core ML did not use it at all); at 4,096 it would be faster
+(wrong, it was slower); float16 changes the score by less than 0.01 (correct).
+
+Exploratory, not planned: total power per byte without subtracting the rest
+reading, which avoids that error but includes the idle machine, was 4,455 nJ
+with the Neural Engine against 5,813 on the CPU at batch 4,096 (0.77).
+
+Wider networks (speed, best Neural Engine setting against best CPU setting):
+
+| model | batch 64 | batch 4,096 |
+| --- | --- | --- |
+| wide2k | 2.19 | 3.86 |
+| wide8k | 1.13 | 0.92 |
+
+### Discussion
+
+**Observation.** For the project's own network, Core ML on the CPU at float16
+was the fastest setting at every batch size, about 24 times numpy at batch
+4,096. The Neural Engine only paid off for the 2,048-wide network, about 30
+times larger, and stopped paying off again at 8,192.
+
+**Interpretation.** At this size the work is too small to cover the cost of
+moving data to the Neural Engine and back, and the operations it cannot run
+stay on the CPU. Most of the gain available on this Mac comes from a better
+CPU path (Core ML's float16 kernels), not from the NPU.
+
+### Caveats
+
+- One Mac, one run, a laptop in use; timings vary (the 95th percentile is up
+  to four times the median for some settings).
+- The power method could not measure differences of a few hundred milliwatts.
+  A fair energy test needs repeated rest readings between settings, or energy
+  over a long fixed job.
+- Only Apple's NPU, through Core ML. Other NPUs and runtimes were not tested.
+
+### Conclusion
+
+No. For networks of the size this project uses, the Neural Engine was slower
+than the CPU, and the energy reading could not show a real saving. CPU stays the
+target, and NPUs stay out of scope unless the models grow about thirtyfold.
