@@ -3178,3 +3178,83 @@ CPU path (Core ML's float16 kernels), not from the NPU.
 No. For networks of the size this project uses, the Neural Engine was slower
 than the CPU, and the energy reading could not show a real saving. CPU stays the
 target, and NPUs stay out of scope unless the models grow about thirtyfold.
+
+## Step 10: which "how sure am I?" signal predicts mistakes
+
+### Question
+
+A predictor can say how sure it is in several ways. Which one best picks out
+the answers that turn out wrong? The answer fixes what `uncertainty` means in a
+future `Prediction` type (`docs/concepts.md`), and Step 7e showed that the
+choice matters: handing over the "unsure" requests made results worse.
+
+### Method
+
+Fixed in `experiments/uncertainty_benchmark.py` (`bd7c8a2`) before any score
+was computed. Signals: `top` (1 minus the probability of the chosen answer),
+`entropy`, `margin` (second probability minus first), the tagger's smallest
+max-marginal margin (`tagger`, reader only) and the mean of the ranks of `top`
+and `tagger` (`joint`). Predictors: the Step 7c reader on its 487 real test
+requests and the 100 off-topic ones of Step 7e (wrong: not read fully right,
+or an off-topic request not refused); the Step 8 byte network (seed 1) on the
+799,974 scored test bytes (wrong: its top guess is not the next byte). Measure:
+AUROC for telling wrong from right (0.5 is chance), with 95% intervals from
+10,000 paired resamples of requests or 1,000 of 3,000-byte blocks. Cloud
+machine, two cores; raw results
+`results/uncertainty_benchmark-20261228T142147Z.json` (gitignored).
+
+### Results
+
+| signal | reader (86 of 587 wrong) | byte network (350,187 of 799,974 wrong) |
+| --- | --- | --- |
+| top | 0.621 | **0.864** |
+| entropy | 0.617 | 0.854 |
+| margin | 0.621 | 0.855 |
+| tagger | **0.682** | n/a |
+| joint | 0.687 | n/a |
+
+Differences: reader entropy minus top -0.004 (95% -0.014 to +0.006), margin
+minus top +0.000 (-0.003 to +0.004); network entropy minus top -0.010 (-0.010
+to -0.009), margin minus top -0.009 (-0.010 to -0.009); reader joint minus
+tagger +0.005 (-0.044 to +0.055).
+
+**D1.** Neither `entropy` nor `margin` beat `top`, for either predictor, so
+**`uncertainty` is 1 minus the top probability.** **D2.** Joining the two
+stages of the reader did not beat the tagger's signal alone by 0.02, so **a
+composed predictor need not report a joined uncertainty.**
+
+Predictions: `margin` within 0.01 of `top` for both (correct); `entropy` below
+`top` for the network (correct); `tagger` the best single signal for the reader
+(correct); `joint` at least 0.02 above it (wrong).
+
+Secondary. The least sure 20% held 32 of the 86 wrong readings for every
+single signal (the same count; `top`, `entropy` and `margin` come from one
+distribution and mostly pick the same requests) and 29 for `joint`; for the
+network, 38% of wrong guesses for `top`. Calibration of `top` (expected
+calibration error, 15 bins): 0.007 for the network, 0.036 for the reader's
+choice of kind.
+
+### Discussion
+
+**Observation.** On the byte network the plain top probability was both the
+best signal and well calibrated. On the reader, all the signals from the kind
+classifier were weak (about 0.62), and the tagger's margin was better.
+
+**Interpretation.** The reader's mistakes are mostly in the details, which the
+kind classifier cannot see, so its confidence says little about them. That fits
+Step 7e: what is "unsure" depends on which stage made the mistake. The simplest
+definition is enough for the type; a composed predictor should report the
+uncertainty of the stage that decides the answer, not a mixture.
+
+### Caveats
+
+- Two predictors, one data set each. The reader's test requests have been used
+  in earlier steps (nothing was chosen on them here).
+- 86 wrong readings make the reader's intervals wide.
+- AUROC measures ranking, not where to set a cut-off.
+
+### Conclusion
+
+`Prediction.uncertainty` should be 1 minus the top probability: as good as or
+better than entropy and margin on both predictors, and already what
+`min_confidence` uses. Joining signals across stages bought nothing measurable.
