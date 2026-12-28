@@ -2886,6 +2886,19 @@ memory for a similar reading.
   part of the gap; that was not tested.
 - The count-by-digits comparison was chosen after the results were seen.
 
+### Correction, 2026-12-28
+
+Found when the saved answers were scored again for the technical report.
+
+- **Items per receipt.** The 100 test receipts have 1 to 11 items, not 1 to 22 as
+  the setup says. The longest has 22 lines of text.
+- **Counts by digits.** The +0.030 (-0.002 to +0.067) in the table above could not be
+  reproduced exactly. With everything but digits removed from the counts, the tagger
+  scores 0.9135 and the 7B model 0.8824: +0.031 (-0.001 to +0.068).
+
+The planned comparison (+0.074, +0.037 to +0.116) was reproduced exactly, so the
+conclusion stands.
+
 ### Conclusion
 
 Pointing held up on documents with several records, and grouping was not the hard
