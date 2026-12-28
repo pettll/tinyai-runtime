@@ -331,7 +331,8 @@ tinyai-runtime/
 ├── README.md
 ├── pyproject.toml
 ├── .gitignore
-├── LICENSE
+├── LICENSE           (Apache License 2.0)
+├── NOTICE
 ├── src/
 │   └── tinyai/
 │       ├── __init__.py
@@ -481,3 +482,7 @@ Any eventual novelty must come from measured results and architecture, not from 
 ## Current thesis
 
 > **Build the smallest useful predictive primitive, measure it ruthlessly on CPU, and add complexity only when measurements justify it.**
+
+## Licence
+
+Apache License 2.0. See `LICENSE` and `NOTICE`. The datasets used in the experiments keep their own licences (see `docs/datasets.md`) and are not included in this repository.
