@@ -14,6 +14,8 @@ This document describes the datasets used for the bit/byte prediction benchmark.
 
 **Checksum provenance:** the SHA-256 was recorded from the first download (trust on first use). The source is served over plain HTTP, so the checksum is the integrity check. PENDING: cross-check against an independently published value.
 
+**Second copy (2026-12-27):** for step 8 the cloud workspace could not reach mattmahoney.net, so the corpus was taken from `data/enwik8.gz` in the public GitHub repository `pszemraj/megalodon-enwik8` (shallow clone of its default branch). Decompressed, it is 100,000,000 bytes with the same SHA-256 as the first download. A second host serving the same bytes makes a corrupted first download unlikely, but it is not an independently published checksum, so the PENDING item stays open.
+
 **Licence:** Wikipedia text is published under CC BY-SA 3.0 and GFDL licences (Wikipedia's dual-licensing scheme). The XML markup and Wikipedia's specific formatting are included in the dump.
 
 **Format:** XML with Wikipedia markup. This is not clean prose but rather the raw XML export format, including tags, references, and metadata. When interpreting results, note that the corpus contains substantial non-text markup.

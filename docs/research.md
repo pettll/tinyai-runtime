@@ -2955,3 +2955,128 @@ Telling the model about them in words fixed one and not the others.
 
 The conclusion of Step 7d stands: on these receipts the tagger is about 7 points
 ahead, and a prompt aimed at the 7B model's errors did not change that.
+
+## Step 8: one network, three ways of writing the text
+
+### Question
+
+Step 1 found that counting extracts much less from bits than from bytes, and
+noted that a model which shares what it learns between contexts might use bits
+differently. Proposed by the user on 2026-12-23: would a small trained network
+do better on bits, or on base64, than on bytes?
+
+### Method
+
+One network, trained the same way on the same text written three ways: bytes
+(256 symbols), base64 (64 symbols, 4 per 3 bytes) and bits (2 symbols, most
+significant bit first, 8 per byte). The plan, network and threshold were
+committed in `b7a6be8` before any test score was seen
+(`experiments/neural_representation_benchmark.py`).
+
+- **Data:** enwik8, the frozen Step 1 slices cut to whole 3-byte groups:
+  train 6,399,999 bytes, validation and test 799,998 bytes each. The cloud
+  workspace could not reach the original host, so the corpus came from a
+  public GitHub copy with the same SHA-256 (see `docs/datasets.md`).
+- **Network:** the previous 24 bytes as context (24 bytes, 32 base64
+  characters or 192 bits), embedded at 16 numbers per byte of context
+  (16 per byte, 12 per base64 character, 2 per bit), two hidden layers of 512
+  with GELU, softmax over the symbols. 595,200 parameters for byte, 493,376
+  for base64 and 460,806 for bit; the difference is the embedding table and
+  the output layer.
+- **Training:** JAX 0.12.2 and Optax 0.2.9 on CPU. Adam, batch 256, one pass
+  over every training position in a shuffled order, 1% warm-up then cosine
+  decay. Every representation sees the same text once, so bit takes 199,999
+  updates, base64 33,333 and byte 24,999.
+- **Learning rate:** from 0.0003, 0.001 and 0.003 by validation bits per byte
+  after an eighth of the training (seed 0): 0.003 for byte and base64, 0.001
+  for bit. Then seeds 1, 2 and 3 on the whole training slice.
+- **Scoring:** test loss in bits, summed per 3-byte group so all three are
+  scored on the same 799,974 bytes; the first 24 bytes are not scored.
+  Intervals from 10,000 paired resamples of 1,000-group (3,000-byte) blocks.
+- **Hardware:** Intel Xeon at 2.80 GHz, 2 cores, 7.8 GiB RAM, Linux x86_64,
+  Python 3.13.18, numpy 2.5.3. Raw results: `results/neural_repr/` (gitignored).
+
+### Results
+
+| representation | test bits per byte, seeds 1 / 2 / 3 | mean of seeds | parameters | updates | train s per run | test scoring s |
+| --- | --- | --- | --- | --- | --- | --- |
+| byte | 2.2259 / 2.2241 / 2.2265 | **2.2255** | 595,200 | 24,999 | 201 to 203 | 6.1 |
+| bit | 2.5926 / 2.5726 / 2.5681 | 2.5778 | 460,806 | 199,999 | 1,368 to 2,095 | 47 to 72 |
+| base64 | 2.6421 / 2.6406 / 2.6386 | 2.6404 | 493,376 | 33,333 | 232 to 239 | 6.9 to 7.9 |
+
+**Primary.** Against byte, with the three seeds averaged:
+
+| | difference, bits per byte | 95% interval | rule (upper end below +0.05) |
+| --- | --- | --- | --- |
+| bit minus byte | +0.352 | +0.343 to +0.362 | not met |
+| base64 minus byte | +0.415 | +0.402 to +0.429 | not met |
+
+**The rule is not met for either.** Bytes stay the unit for this kind of
+model.
+
+The predictions were half right: byte was best and bit more than 0.3 behind,
+but base64 was not within 0.3 of byte, and it came last, behind bit.
+
+Secondary, against Step 1's best counting models on the same test slice
+(Step 1 used the uncut slice of 800,000 bytes):
+
+| | counting (Step 1) | network (mean of seeds) | change |
+| --- | --- | --- | --- |
+| byte | 2.5282 (order 4) | 2.2255 | -0.303 |
+| bit | 3.3397 (with position, order 16) | 2.5778 | -0.762 |
+
+Secondary, the position of the symbol in its byte or 4-character group given
+as an extra input (seed 1 only, chosen learning rate): bit 2.5698 against
+2.5926 without it (-0.023); base64 2.6175 against 2.6421 (-0.025). Both still
+more than 0.34 behind byte.
+
+Cost per run. Peak memory 385 to 486 MiB for byte, 558 to 562 MiB for base64
+and 1,278 to 1,329 MiB for bit (whole process, high-water mark). A single
+prediction took about 0.30 to 0.55 ms warm through JAX, dominated by call
+overhead rather than arithmetic, so per byte about 0.3 ms for byte, 0.4 ms for
+base64 and 2.5 to 4.4 ms for bit. The first call took 0.13 to 0.18 s
+(compilation). Bit timings varied by half between seeds on the same machine,
+so the bit times are shared-machine noise as much as cost.
+
+### Discussion
+
+**Observation.** The network helped bits much more than bytes (0.76 against
+0.30 bits per byte), as Step 1's caveat expected: a lookup table cannot share
+anything between bit contexts, a network can.
+
+**Observation.** It was not enough. With the same text, the same context and a
+similar number of parameters, bits ended 0.35 bits per byte behind bytes, even
+with eight times as many updates. Telling the network where it was inside the
+byte closed only 0.02 of that.
+
+**Observation.** Base64 did worst, though each base64 symbol carries more of a
+byte than a bit does. A base64 character mixes the end of one byte with the
+start of the next, so the network has to learn which bits of which byte it is
+guessing, in four rotating patterns. Being told the position closed only 0.02.
+
+**Interpretation.** On this text the byte is a natural unit: letters and
+markup are bytes, and a byte model predicts a whole letter in one step from a
+table of 256. Splitting it, cleanly (bits) or across boundaries (base64), makes
+the same network do more work per byte for a worse score. The byte network
+also beat every counting model in Step 1 and the lzma reference (2.4406).
+
+### Caveats
+
+- One kind of network (a fixed window and two dense layers), one pass over 6.4
+  MB, one corpus of Wikipedia markup. A sequence model, longer training or more
+  text could narrow the gaps; nothing here shows they would close.
+- The chosen learning rate for byte and base64 was the largest tried, so a
+  larger one might help those two. It is unlikely to change the order, since
+  it would help byte as well.
+- Equal text, not equal compute: bit got eight times the updates and cost
+  about eight times the time. At equal compute it would be further behind.
+- The position variants are one seed each; seed spread for bit was 0.025, so
+  their gain of 0.023 is within noise.
+- Timings come from a shared two-core cloud machine and varied between runs.
+
+### Conclusion
+
+No. A small trained network does far better on bits than counting did, but on
+the same text it still predicts bytes best, by 0.35 bits per byte over bits and
+0.41 over base64. Bytes stay the unit for the project's small predictors, and
+step 8b (a bigger model for bits or base64) is not justified by these numbers.

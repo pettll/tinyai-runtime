@@ -35,6 +35,7 @@ Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of 
 | 2026-12-23 | | 7e | Negative result: passing the least sure 20% of requests to Qwen2.5 7B lowered F1 from 0.929 to 0.916. The reader found its own weak spots, but the larger model did worse on them | `3f188bc`; `results/handover_benchmark-20261224T021113Z.json` | none |
 | 2026-12-25 | | 7d | Receipts with several items: the tagger (F1 0.912) beat Qwen2.5 7B (0.839) and GLiNER2 (0.678). Keeping fields with the right item cost about 1 point; most of the 7B deficit was tidied counts | `d4d5dbe`; `results/receipts_benchmark-*-20261225T*.json` | none |
 | 2026-12-26 | | 7f | A stricter prompt for Qwen2.5 7B on the receipts: 0.842 against 0.839. Fewer tidied counts, more extra items; the tagger stays 7 points ahead | `dc47dab`; `results/receipts_benchmark-qwen2.5-7b-instruct-q4_k_m-00001-of-00002-20261226T122221Z.json` | none |
+| 2026-12-27 | | 8 | One small network on the same text as bytes, bits and base64: 2.226, 2.578 and 2.640 bits per byte. Bytes stay the unit; the rule is not met for bits or base64 | `b7a6be8`; `results/neural_repr/summary.json` | none (could extend 02) |
 
 ## Articles
 
