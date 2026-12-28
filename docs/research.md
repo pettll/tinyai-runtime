@@ -2095,7 +2095,7 @@ and can structured data be compacted losslessly for any input (5c)?
 ### Setup and method
 
 Dataset, typo model, tokenisers, seed and hardware are those of Step 5. Base
-commit `796f740`, sources uncommitted at run time.
+commit `9f328c2`, sources uncommitted at run time.
 
 - **5b.** `NoisyChannelSpeller` gained a `lexicon` (words that are never changed;
   here the most frequent English words of `wordfreq` 3.1.1, code Apache-2.0,
@@ -2307,7 +2307,7 @@ Models, runtime and machine are those of Step 5d. New seed (20251223), ten new
 payloads of 20 records. Each payload has 18 questions: twelve **missing** (six
 yes, six no, no repeats), three **lookup** and three **reverse**. Four formats;
 the system prompt explains how each table marks a gap. The hypotheses, tests and
-decision rule were committed in `d9f4d18` before any model output was seen:
+decision rule were committed in `a7f4ec1` before any model output was seen:
 
 - **H1**, 7B, "missing" questions: the empty-cell table is worse than compact JSON.
 - **H2**, 7B, "missing" questions: the "none" table is better than the empty-cell table.
@@ -2406,7 +2406,7 @@ on generated values, and the reading test decodes every payload before use.
 with two nested objects that share field names, so that an answer from the wrong
 object is visible. 180 questions per format: 120 nested, 30 flat, 30 on whether
 an optional nested field is present. The hypotheses and the rule were committed in
-`7b6baf0` before any model run: dotted columns may be used automatically only if
+`c73a3f6` before any model run: dotted columns may be used automatically only if
 the 7B model is less than 5 points behind both other compact forms on nested
 questions.
 
@@ -2491,7 +2491,7 @@ custom intents (CC0), seven kinds, 210 test requests with 553 marked values.
 
 The zero-shot systems saw the same field names and descriptions. Options were
 chosen on development requests from the training files. The options, the primary
-comparison and the rule were committed in `02656fc` before any test request was
+comparison and the rule were committed in `4299eda` before any test request was
 run. A value is right only if it equals the marked words, ignoring case.
 
 "Checked" drops each value that does not appear in the request. It costs nothing
@@ -2579,7 +2579,7 @@ Does the 7B model catch up when its prompt holds a few?
 `experiments/fewshot_benchmark.py`: the model, requests, fields and scoring of
 Step 7, with 10 labelled requests of the same kind given as earlier turns of the
 chat. Ten was chosen over 20 on 35 development requests (checked F1 0.876 against
-0.855). The plan was committed in `c23e043` before the test run. The rule: the
+0.855). The plan was committed in `b584853` before the test run. The rule: the
 model has caught up if it is less than 5 points behind the tagger trained on all
 labels.
 
@@ -2642,7 +2642,7 @@ and 7b, and on the 1,000 `oos_test` requests of CLINC150, about subjects in no
 training data. Options were chosen on 700 other real requests and 200 other
 off-topic ones. Word pairs, the confidence limit and the agreement check were
 added while looking at that practice data. Everything was then fixed in
-`493a7b5`.
+`01a8e11`.
 
 ### Results
 
@@ -2737,7 +2737,7 @@ of the 85 wrong readings, so the signal finds mistakes.
 
 The 7B model used the prompts of Steps 7b and 7c, ten examples per kind, and
 values not in the text were dropped. Requests: the 487 real ones of Step 7c and
-100 of its off-topic ones. Cut-offs and rule were fixed in `3f188bc`.
+100 of its off-topic ones. Cut-offs and rule were fixed in `aa4c42b`.
 
 ### Results
 
@@ -2815,7 +2815,7 @@ real ones (Hungarian method) and counts a field only inside its own item.
 | Qwen2.5 7B, Q4_K_M | writes JSON, with 3 example receipts in the prompt | no |
 
 Values not in the text were dropped for every system. Options were chosen on
-validation receipts. The plan was committed in `d4d5dbe` before any test receipt
+validation receipts. The plan was committed in `c5d7e6a` before any test receipt
 was read. Rule: pointing holds up on documents with several records if the
 tagger is at most 3 points behind the 7B model.
 
@@ -2907,7 +2907,7 @@ The model, examples, receipts and scoring of Step 7d. The prompt adds three
 instructions: copy counts character for character, leave out a count that is not
 shown, and do not list toppings or extras as items. On 30 validation receipts it
 scored the same as the old prompt (0.851; 6 receipts changed, 3 for the better).
-The question and threshold were committed in `dc47dab` before the test run.
+The question and threshold were committed in `e07a1bb` before the test run.
 
 The prompt was written after seeing the old prompt's errors on these same test
 receipts. That favours the model.
@@ -2970,7 +2970,7 @@ do better on bits, or on base64, than on bytes?
 One network, trained the same way on the same text written three ways: bytes
 (256 symbols), base64 (64 symbols, 4 per 3 bytes) and bits (2 symbols, most
 significant bit first, 8 per byte). The plan, network and threshold were
-committed in `b7a6be8` before any test score was seen
+committed in `b14e30e` before any test score was seen
 (`experiments/neural_representation_benchmark.py`).
 
 - **Data:** enwik8, the frozen Step 1 slices cut to whole 3-byte groups:
