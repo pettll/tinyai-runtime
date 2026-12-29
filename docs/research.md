@@ -3412,6 +3412,19 @@ matching step costs less than 1 point.
   16 GB of memory and had 11 GB of free disk on 2026-12-28, so space is tight.
 - PENDING: `llama-cpp-python` is not installed on the Mac. Step 5d used 0.3.38.
 
+**Change of machine, 2026-12-29, before any test or pool request was labelled.**
+The timing check on the Mac (Apple M3, 16 GB) was stopped after 12 minutes with
+the 20 development requests unfinished: memory was short and the system was
+swapping. The labelling moves to a free Kaggle CPU notebook, listed by Kaggle
+with 4 CPU cores and 30 GB of memory. The model files, prompt, examples,
+decoding, data split and rule are unchanged. Scoring stays on the Mac.
+Timings will describe the Kaggle machine, whose processor is recorded with the
+labels.
+
+For anyone repeating this on a Mac: `llama-cpp-python` 0.3.38 switches Metal on
+in its own `CMakeLists.txt` and ignores `-DGGML_METAL=off`. A CPU-only build
+needed that line changed.
+
 ### Known limits
 
 - SNIPS has been public for years, so the teacher may have seen it in training.
