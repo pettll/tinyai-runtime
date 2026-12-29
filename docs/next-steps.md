@@ -194,7 +194,13 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
   - **Measures:** answer quality, tokens read, and total time including the time to choose.
   - **Known so far (Step 5):** dropping stop words after spelling repair cut `o200k_base` tokens by 36.9 per cent and intent accuracy went from 0.8751 to 0.8580; dropping vowels raised tokens by 45.6 per cent. No language model was asked.
   - **Before any run:** read the papers in full (only search summaries have been read), choose a dataset of long texts with a suitable licence, decide where the keep-or-drop labels come from, and fix the pass mark.
+  - **Also read:** arXiv 2603.12646, which shortens inputs without a neural model (TextRank, position, TF-IDF, novelty). Use it as a further comparison if its method can be reproduced.
   - **Out of scope:** learning new units from bytes (Byte Latent Transformer, arXiv 2412.09871; H-Net, arXiv 2507.07955). The gain there comes mainly from running a large model less often.
+- [ ] **PENDING** 14 (approved by the user on 2026-12-29; starts after step 11): a direct comparison with System Zero (`sr-zero`, see `docs/related-work-fast-decisions.md`). Same requests, same scoring, same machine.
+  - **Part A, choosing the kind:** the CLINC150 classifier of Step 3c against System Zero as shipped, and against a System Zero pack built from the same training requests.
+  - **Part B, passing on:** which confidence signal finds mistakes better, theirs or 1 minus the top probability (Step 10).
+  - **Measures:** accuracy, time per request, start-up time, peak memory and size on disk.
+  - **Before any run:** read its documentation and licence in full (the rule tables have their own licence), check whether its shipped rules were trained on CLINC150 test requests, fix the version and the pass mark, and ask the user before installing it.
 - [ ] **PENDING** 6c: real payloads and a large hosted model, including whether a model reads the wrapped form. Needs an API key.
 - [ ] **PENDING** 6d: decide whether to publish the package.
 
@@ -239,3 +245,4 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - 2026-12-29: step 11 started. The timing check on the Mac was stopped (not enough memory), so the labelling moves to a Kaggle CPU notebook. Nothing in the test or the pool has been labelled yet. See `docs/research.md`, Step 11.
 - 2026-12-29: step 13 (dropping words before a larger model) added to the plan, to start after step 11. Nothing has been run.
 - 2026-12-29: item 12, the word-counting safety pre-check was tried in the Mai project and failed its bar. Recorded under the item.
+- 2026-12-29: related work on small, fast decisions added (`docs/related-work-fast-decisions.md`) and step 14, a comparison with System Zero, planned. Nothing has been installed or run.
