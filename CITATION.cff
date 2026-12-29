@@ -16,3 +16,15 @@ keywords:
   - span tagging
   - information extraction
   - pre-registration
+references:
+  - type: report
+    title: "A few hundred labels beat a 7B model: small span taggers for field extraction on a CPU"
+    authors:
+      - given-names: Peter
+        family-names: Müller
+        orcid: "https://orcid.org/0009-0005-3712-9910"
+    doi: 10.5281/zenodo.25730443
+    date-released: 2026-12-29
+    publisher:
+      name: Zenodo
+    license: CC-BY-4.0

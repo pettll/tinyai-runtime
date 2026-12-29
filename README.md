@@ -22,7 +22,15 @@ fetch its data with the matching `scripts/fetch_*.py` (each checks a pinned
 revision or checksum), then run the experiment script named in its notebook
 entry. Raw result files are written to `results/`, which is not committed.
 
-To cite this work, see `CITATION.cff`.
+## Technical report
+
+Steps 7 to 7f are written up in a technical report, with the raw results and a copy
+of the code as it was at publication:
+
+> Müller, P. (2026). *A few hundred labels beat a 7B model: small span taggers for
+> field extraction on a CPU*. Zenodo. <https://doi.org/10.5281/zenodo.25730443>
+
+To cite the report, use the reference above. To cite the software, see `CITATION.cff`.
 
 ## Core concept
 
