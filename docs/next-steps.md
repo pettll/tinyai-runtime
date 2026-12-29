@@ -188,6 +188,12 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
   - **Reading the parent's spoken ideas.** "Less scary", "end soon", "add a dragon": short requests of a few kinds, like the ones the Step 7c reader already sorts, including refusing the ones it does not know.
   - **Wrong-language check.** A small byte model telling Portuguese from English in microseconds.
   - Before chaining any of them: each must report its uncertainty as 1 minus the top probability (Step 10), and any hand-over between models is measured first, because Step 7e showed a poor hand-over signal made results worse.
+- [ ] **PENDING** 13 (raised by the user on 2026-12-29; starts after step 11): dropping words before a larger model reads the text. Can the project's own tagger, marking each word "keep" or "drop", make a local 7B model faster on long texts without worse answers? Not a new idea: LLMLingua-2 (arXiv 2403.12968) treats compression as keep-or-drop labelling with a BERT-size model. What is open here is how small the model that chooses can be.
+  - **Comparisons:** nothing dropped, common words dropped, words dropped at random, and the tagger, each at the same share of words dropped.
+  - **Measures:** answer quality, tokens read, and total time including the time to choose.
+  - **Known so far (Step 5):** dropping stop words after spelling repair cut `o200k_base` tokens by 36.9 per cent and intent accuracy went from 0.8751 to 0.8580; dropping vowels raised tokens by 45.6 per cent. No language model was asked.
+  - **Before any run:** read the papers in full (only search summaries have been read), choose a dataset of long texts with a suitable licence, decide where the keep-or-drop labels come from, and fix the pass mark.
+  - **Out of scope:** learning new units from bytes (Byte Latent Transformer, arXiv 2412.09871; H-Net, arXiv 2507.07955). The gain there comes mainly from running a large model less often.
 - [ ] **PENDING** 6c: real payloads and a large hosted model, including whether a model reads the wrapped form. Needs an API key.
 - [ ] **PENDING** 6d: decide whether to publish the package.
 
@@ -230,3 +236,4 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - 2026-12-28: step 10 done. The `Prediction` type can now define `uncertainty`; it is still not built (Step 4 decides when).
 - 2026-12-28: step 11 planned and its driver written (`experiments/distillation_benchmark.py`, `locate_values` in `tinyai.tagger`). Checked with a stand-in for the model on development requests only. PENDING: the model file and `llama-cpp-python` on the machine that runs it.
 - 2026-12-29: step 11 started. The timing check on the Mac was stopped (not enough memory), so the labelling moves to a Kaggle CPU notebook. Nothing in the test or the pool has been labelled yet. See `docs/research.md`, Step 11.
+- 2026-12-29: step 13 (dropping words before a larger model) added to the plan, to start after step 11. Nothing has been run.
