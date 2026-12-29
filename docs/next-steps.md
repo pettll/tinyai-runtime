@@ -191,6 +191,7 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
   - Before chaining any of them: each must report its uncertainty as 1 minus the top probability (Step 10), and any hand-over between models is measured first, because Step 7e showed a poor hand-over signal made results worse.
 - [ ] **PENDING** 13 (raised by the user on 2026-12-29; starts after step 11): dropping words before a larger model reads the text. Can the project's own tagger, marking each word "keep" or "drop", make a local 7B model faster on long texts without worse answers? Not a new idea: LLMLingua-2 (arXiv 2403.12968) treats compression as keep-or-drop labelling with a BERT-size model. What is open here is how small the model that chooses can be.
   - **Comparisons:** nothing dropped, common words dropped, words dropped at random, and the tagger, each at the same share of words dropped.
+  - **Reading models:** Qwen2.5 7B, as in the earlier steps, and a newer, smaller one, MiniCPM5 (1B or 2B, Apache 2.0 according to its model cards, 0.7 and 1.6 GB as Q4_K_M files). This also shows whether the result depends on an older model. Choose the size before the run, use English texts (the cards list English and Chinese only), and ask the user before downloading.
   - **Measures:** answer quality, tokens read, and total time including the time to choose.
   - **Known so far (Step 5):** dropping stop words after spelling repair cut `o200k_base` tokens by 36.9 per cent and intent accuracy went from 0.8751 to 0.8580; dropping vowels raised tokens by 45.6 per cent. No language model was asked.
   - **Before any run:** read the papers in full (only search summaries have been read), choose a dataset of long texts with a suitable licence, decide where the keep-or-drop labels come from, and fix the pass mark.
@@ -246,3 +247,4 @@ Requested by the user on 2026-12-23: turn the compactor into something people ca
 - 2026-12-29: step 13 (dropping words before a larger model) added to the plan, to start after step 11. Nothing has been run.
 - 2026-12-29: item 12, the word-counting safety pre-check was tried in the Mai project and failed its bar. Recorded under the item.
 - 2026-12-29: related work on small, fast decisions added (`docs/related-work-fast-decisions.md`) and step 14, a comparison with System Zero, planned. Nothing has been installed or run.
+- 2026-12-29: MiniCPM5 added to step 13 as a second reading model. Nothing has been downloaded.
