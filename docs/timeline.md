@@ -41,6 +41,7 @@ Dates are ISO 8601. Times are commit timestamps (UTC+01:00) and are evidence of 
 | 2026-12-28 | | 10 | Which confidence signal predicts mistakes: 1 minus the top probability, as good as or better than entropy and margin; joining reader stages bought nothing | `2dff123`; `results/uncertainty_benchmark-20261228T142147Z.json` | none |
 | 2026-12-28 | | 7d | CORRECTION to Step 7d: the test receipts have 1 to 11 items, not 1 to 22, and the gap with counts compared by digits is +0.031 (-0.001 to +0.068), not +0.030. The planned comparison was reproduced exactly from the saved answers. | `docs/research.md` (Step 7d, Correction) | none |
 | 2026-12-29 | | 7 to 7f | Technical report published on Zenodo with the raw results and a copy of the code at `0f4427d` | <https://doi.org/10.5281/zenodo.25730443> | none |
+| 2026-12-29 | | 11 | Negative result: a tagger trained on labels written by Qwen2.5 7B scored F1 0.843, 7.5 points behind the same requests with human labels, against a limit of 5. The labels are worth about 133 human labels per kind | `b87d758`; `results/distillation_benchmark-20261229T222930Z.json` | none |
 
 ## Articles
 

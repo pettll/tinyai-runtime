@@ -3275,10 +3275,12 @@ better than entropy and margin on both predictors, and already what
 
 ## Step 11: labels written by a large model
 
-**Status: PLAN, approved on 2026-12-28. The model has not been run.** The plan is
-fixed by the commit that adds `experiments/distillation_benchmark.py`, before
-any test request is scored. The driver was checked on development requests with
-a stand-in for the model.
+**Status: DONE on 2026-12-29. Negative result: the rule is not met.** The tagger
+trained on the 7B model's labels is 7.5 points behind the one trained on human
+labels; the limit was 5. The plan below was approved on 2026-12-28 and fixed by
+the commit that adds `experiments/distillation_benchmark.py` (`b87d758`), before
+any test request was scored. Only the machine changed afterwards, as noted under
+"Cost and setup". Results follow the plan.
 
 ### Question
 
@@ -3410,7 +3412,7 @@ matching step costs less than 1 point.
   run saves as it goes and can be stopped and resumed.
 - The model file is 4.7 GB and peak RSS was about 6 GiB in Step 7. The Mac has
   16 GB of memory and had 11 GB of free disk on 2026-12-28, so space is tight.
-- PENDING: `llama-cpp-python` is not installed on the Mac. Step 5d used 0.3.38.
+- `llama-cpp-python` 0.3.38, the version of Step 5d.
 
 **Change of machine, 2026-12-29, before any test or pool request was labelled.**
 The timing check on the Mac (Apple M3, 16 GB) was stopped after 12 minutes with
@@ -3435,3 +3437,110 @@ needed that line changed.
 - The test requests were training data in Steps 7 to 7e. All taggers here are
   trained afresh without them, but the choice of features and epochs was made
   when they were in use.
+
+### Results
+
+700 test requests, five training seeds per tagger. F1 on exact values, ignoring
+case. All 4,200 answers held readable JSON and none reached the 256-token limit.
+
+| system | F1 |
+| --- | ---: |
+| `human`, 500 per kind | 0.917 |
+| `human-matched`, 500 per kind | 0.915 |
+| `teacher` (Qwen2.5 7B, ten examples) | 0.868 |
+| `distilled`, 500 per kind | 0.843 |
+| `human-10` | 0.467 |
+| `self`, 500 per kind | 0.466 |
+
+Requests per kind, added to the ten human-labelled examples:
+
+| labels from | 50 | 100 | 200 | 500 |
+| --- | ---: | ---: | ---: | ---: |
+| humans | 0.763 | 0.829 | 0.875 | 0.917 |
+| the 7B model | 0.723 | 0.767 | 0.807 | 0.843 |
+
+| comparison, 500 per kind | difference in F1 | 95% interval |
+| --- | ---: | --- |
+| **`distilled` minus `human` (primary)** | **-0.075** | -0.087 to -0.062 |
+| `distilled` minus `teacher` | -0.025 | -0.042 to -0.009 |
+| `distilled` minus `self` | +0.376 | +0.352 to +0.401 |
+| `self` minus `human-10` | -0.001 | -0.014 to +0.013 |
+| `human` minus `human-matched` | +0.002 | -0.002 to +0.006 |
+
+**Decision, by the rule fixed beforehand: not met.** The whole interval lies
+beyond the 5-point limit. The advice of Step 7b stands, and part B is not
+started.
+
+Secondary findings:
+
+- **What the labels are worth.** `distilled` at 500 per kind scores like about
+  133 human labels per kind, the first ten included. This is read between two
+  points of the human curve and has no interval.
+- **The large model did matter.** The small tagger labelling for itself gained
+  nothing over its ten examples.
+- **The matching step is not the cause.** Human labels passed through it lost
+  0.2 points. It dropped 208 of the teacher's 8,970 values.
+- **The teacher's own labels** scored F1 0.865 on the pool, with 2,258 of 3,500
+  requests entirely right.
+- **Cost.** Labelling took a median of 8.0 s per request and 8.1 hours for the
+  3,500 pool requests, with a peak RSS of 7.9 GiB. Training the seven taggers of
+  `distilled` took 13 s, and marking a request 0.4 ms. The teacher ran on Kaggle
+  (4 Xeon cores at 2.20 GHz) and the taggers on an Apple M3, so the times do not
+  give a ratio.
+
+### Where the labels differ
+
+**NOTE:** this breakdown was made after the result was known. It describes the
+pool and changes nothing above.
+
+Counting every field that either side marked in the 3,500 pool requests, 7,769
+values agree and 2,095 do not:
+
+| disagreement | values |
+| --- | ---: |
+| the teacher left out a field humans marked | 1,034 |
+| the teacher marked a field humans did not | 723 |
+| same field, one value contained in the other | 302 |
+| same field, different value | 36 |
+
+- In 409 cases the teacher found text that humans had marked, but gave it another
+  field name.
+- Humans often mark the plain word "restaurant" as the type of restaurant. The
+  teacher left it out 120 times. For "Kerasotes Theatres" humans mark one name;
+  the teacher split it into a name, "Kerasotes", and a type, "Theatres".
+
+### Interpretation
+
+Plain misreadings look rare: only 36 values were a different text in the same
+field. Many of the other disagreements look like the annotators' own habits,
+which ten examples do not teach. This is a reading of the counts and of a few
+examples, not a test. If it is right, the F1 of `distilled` is partly a measure
+of agreement with SNIPS, and a stricter description of the fields might close
+some of the gap. That has not been tried.
+
+The result does not say that such labels are useless. From the same ten human
+examples per kind, they raised the tagger from 0.467 to 0.843, close to the
+teacher and without needing it at run time. They do not replace a few hundred
+human labels.
+
+### Predictions against results
+
+| prediction | result |
+| --- | --- |
+| `distilled` between 0.85 and 0.89 | wrong: 0.843 |
+| 4 to 6 points behind `human` | wrong: 7.5 |
+| does not pass the teacher | right: 2.5 points behind |
+| `self` gains less than 5 points | right: no gain |
+| matching costs less than 1 point | right: 0.2 |
+
+### Reproduce
+
+Raw results: `results/distillation_benchmark-20261229T222930Z.json` and
+`results/distillation-labels.jsonl` (SHA-256 `367024fe5a78...`), both gitignored.
+Labels were written at `8b28229` and scored at `1dddca7`; the driver and `src/`
+are identical in the two.
+
+```bash
+python experiments/distillation_benchmark.py label MODEL.gguf
+python experiments/distillation_benchmark.py score
+```
