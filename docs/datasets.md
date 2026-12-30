@@ -89,6 +89,7 @@ python scripts/fetch_clinc150.py --force
 - **Licence**: CC0 1.0 Universal (read from the repository's `LICENSE` on 2026-12-23).
 - **Content**: English voice-assistant requests of seven kinds, with the words of each field marked. The `train_*_full.json` files are used for training and for 70 development requests; 30 requests per kind are drawn from the 100 in each `validate_*.json` for testing.
 - **Preprocessing**: training requests with the same text as a request under test are removed. Spaces around a marked value are dropped.
+- **Step 11**: tests on 100 other requests per kind, drawn from the training files, and labels 500 more per kind with a model.
 - **How to obtain**: `python scripts/fetch_snips.py`. Never committed.
 
 ## CORD v2 receipts (Step 7d)

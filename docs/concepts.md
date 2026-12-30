@@ -326,6 +326,7 @@ BitNet                    → low-bit neural network parameters
 llama.cpp                 → CPU and local LLM runtime
 Probabilistic programming → computation involving uncertainty
 AIOS                      → operating-system concepts for AI agents
+Semantic Router, System Zero → small, fast decisions in front of large models
 Compression research      → prediction as information reduction
 PPM, context mixing,
 variable-order Markov     → adaptive model selection and mixing
