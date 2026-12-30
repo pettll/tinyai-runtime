@@ -3547,9 +3547,10 @@ python experiments/distillation_benchmark.py score
 
 ## Step 14: our classifier against System Zero
 
-**Status: PLAN, written on 2026-12-29 and waiting for approval. Nothing has been
-installed or run.** The plan becomes fixed with the commit that adds
-`experiments/system_zero_benchmark.py`, before any test request is scored.
+**Status: PLAN, approved on 2026-12-29. No test request has been scored.** The plan
+is fixed by the commit that adds `experiments/system_zero_benchmark.py`. The driver
+was tried on 300 validation requests, with the scores hidden. What changed between
+the approval and that commit is listed under "Changes before the run".
 
 ### Question
 
@@ -3648,6 +3649,29 @@ the same sentence as its question.
    requests, its result is reported but leaves the rule. Passing does not prove
    that there was no leak.
 
+### Changes before the run
+
+Made after the approval, when the installed package was read, and before any test
+request was scored. The systems, the measures and the rules are unchanged.
+
+- **`zero` was also trained on validation requests.** `DATA_SOURCES.md` lists
+  "CLINC150 (clinc_oos), train and validation". So the accuracy comparison in check
+  3 is a weaker test than planned, and the cut-off of `zero` in the secondary
+  measures may be too optimistic. `bayes` and `pack` do not see validation requests
+  in training.
+- **`zero` has rules for the benchmark's exact sentence**, counted from 16,428
+  questions, of which 1,971 are out of scope. CLINC150 has 200 out-of-scope requests
+  outside its test part, so the others came from somewhere else.
+- **A stronger leak check was added, and it found no sign of test requests.** It
+  takes every word, word pair and word piece that occurs in at least five requests
+  of one part of CLINC150 and nowhere else in the parts compared, and looks it up
+  among the rules for this question. Of those found only in training, 606 of 698
+  (87%) are there. Of those found only in the in-scope test, 2 of 66 are, and only
+  in the out-of-scope test, 4 of 14. With at least three requests, the figures are
+  1,151 of 1,943, 8 of 207 and 10 of 119. This covers the rules for this question
+  and is evidence, not proof. The script was a one-off and is not in the repository.
+- The run has no network: macOS blocks it for the process.
+
 ### Part A: choosing the kind
 
 **Primary:** macro-F1 over the 151 labels on the 5,500 test requests, as
@@ -3702,8 +3726,8 @@ less memory than `zero`.
 
 ### Cost and setup
 
-- One download from PyPI, about 7 MB, with no dependencies. No large model and no
-  Kaggle. The author approves the installation separately.
+- One download from PyPI, about 7 MB, with no dependencies; it takes 60 MB on disk
+  once unpacked. No large model and no Kaggle.
 - The run time has not been measured. System Zero's own figure is 0.3 ms per
   question, and `softmax` took 49 s to train in Step 3d.
 
