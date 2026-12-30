@@ -252,3 +252,18 @@ python experiments/distillation_benchmark.py score
 ```
 
 `--dry-run` on `label` and then `score` checks the harness without a model.
+
+## system_zero_benchmark.py
+
+Step 14: this project's naive Bayes classifier against System Zero 0.11.0 on
+CLINC150 with its out-of-scope requests. Needs numpy, the CLINC150 file and
+`sr-zero==0.11.0` in a folder of its own, given with `--package`. System Zero is not
+a dependency of this project, and its rule tables have their own licence terms.
+
+```bash
+python experiments/system_zero_benchmark.py check  # must reach the figure its authors report
+python experiments/system_zero_benchmark.py score
+python experiments/system_zero_benchmark.py cost
+```
+
+`--dry-run` on each step uses 292 validation requests and shows no scores.

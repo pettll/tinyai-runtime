@@ -1,7 +1,7 @@
 # Related work: small, fast decisions in front of a large model
 
 Search date: 2026-12-29. Sources were read as web pages and abstracts, not in
-full, and nothing was installed or run. All figures below are the authors' own.
+full. The figures in the table are the authors' own.
 
 ## Closest: Semantic Router Labs
 
@@ -29,9 +29,21 @@ request, and a large "System Two" is used only where it is needed.
 - No comparison of bytes, bits and base64 was seen on the lab's site. That is not
   proof that none exists.
 
-## Not comparable yet
+## Compared directly
 
-System Zero reports 82.1 on CLINC150. The naive Bayes classifier of Step 3c has
-a test accuracy of 0.8751 there. The task format, scoring and training data may
-differ, so the two numbers must not be set against each other. Step 14 in
-`next-steps.md` plans a direct comparison.
+System Zero reports 82.1 on CLINC150: macro-F1 over 151 options, adjusted for chance,
+on 5,500 requests of which 1,000 are out of scope. Step 14 in `research.md` reproduced
+it (0.8225 before the adjustment) and scored this project's classifiers on the same
+requests: naive Bayes 0.792 and softmax regression 0.822. Step 3c's accuracy of 0.8751
+is on the 4,500 in-scope requests only and must not be set against the 82.1.
+
+## Also relevant
+
+Abstracts read on 2026-12-29, not the full papers.
+
+- Rafe and Das, 2026, <https://arxiv.org/abs/2610.00346>: decision models against
+  trained classifiers and language models. A first stage trained on intents that
+  passes on to a 31B model reached that model's accuracy, where Step 7e found that
+  passing on made results worse.
+- Stekel, 2026, <https://arxiv.org/abs/2610.30970>: compact neural decision models
+  from 17 million parameters.
