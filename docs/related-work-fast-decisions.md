@@ -31,7 +31,21 @@ request, and a large "System Two" is used only where it is needed.
 
 ## Not comparable yet
 
-System Zero reports 82.1 on CLINC150. The naive Bayes classifier of Step 3c has
-a test accuracy of 0.8751 there. The task format, scoring and training data may
-differ, so the two numbers must not be set against each other. Step 14 in
-`next-steps.md` plans a direct comparison.
+System Zero reports 82.1 on CLINC150. According to the code of the Decision Index
+(<https://github.com/apolinario/decision-index>, read at `25c6ec7`), that is
+macro-F1 over 151 options, adjusted for chance, on 5,500 requests of which 1,000
+are out of scope. The naive Bayes classifier of Step 3c has an accuracy of 0.8751
+on the 4,500 in-scope requests with 150 options, an easier task. The two numbers
+must not be set against each other. Step 14 in `research.md` plans a comparison on
+the same 5,500.
+
+## Also relevant
+
+Abstracts read on 2026-12-29, not the full papers.
+
+- Rafe and Das, 2026, <https://arxiv.org/abs/2610.00346>: decision models against
+  trained classifiers and language models. A first stage trained on intents that
+  passes on to a 31B model reached that model's accuracy, where Step 7e found that
+  passing on made results worse.
+- Stekel, 2026, <https://arxiv.org/abs/2610.30970>: compact neural decision models
+  from 17 million parameters.

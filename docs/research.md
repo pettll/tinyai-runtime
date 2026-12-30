@@ -3544,3 +3544,178 @@ are identical in the two.
 python experiments/distillation_benchmark.py label MODEL.gguf
 python experiments/distillation_benchmark.py score
 ```
+
+## Step 14: our classifier against System Zero
+
+**Status: PLAN, written on 2026-12-29 and waiting for approval. Nothing has been
+installed or run.** The plan becomes fixed with the commit that adds
+`experiments/system_zero_benchmark.py`, before any test request is scored.
+
+### Question
+
+System Zero 0.11.0 (Semantic Router Labs) does what the classifier of Step 3c
+does: it chooses an option from a list, with a probability, on one CPU core and
+without a neural network. Is there still a reason for this project to have its
+own classifier? And does System Zero know better when it is wrong?
+
+### Related work and novelty
+
+Nothing here is claimed as new. Both systems count words: ours is naive Bayes,
+and System Zero combines counted rules, naive Bayes and hand-written modules.
+Two recent papers are close to the question (abstracts read on 2026-12-29, not
+the full papers):
+
+- Rafe and Das, "Benchmarking System One decision models against trained
+  classifiers and language models for automated decision gates", 2026,
+  https://arxiv.org/abs/2610.00346. Trained classifiers won on nearly all
+  labelled benchmarks. A first stage trained on intents, passing on to a 31B
+  model, reached that model's accuracy. This differs from Step 7e, where passing
+  on made results worse; the task and the larger model are different too.
+- Stekel, "Joint or Per-Option? Compact Encoders for Closed-Set Decisions from 17
+  Million to 1 Billion Parameters", 2026, https://arxiv.org/abs/2610.30970, on
+  how small a neural decision model can be.
+
+What is left for this step is a measurement on the same requests, with the same
+training data, scoring and machine.
+
+### What was read first
+
+Read on 2026-12-29: System Zero's package page, website and setup guide, and the
+public code of the Decision Index, the benchmark it reports. Its package was not
+downloaded.
+
+- **The 82.1 it reports for CLINC150** is macro-F1 over 151 options, adjusted for
+  chance, on 5,500 requests: the 4,500 test requests plus 1,000 out-of-scope ones.
+  The benchmark code pins the same data file as ours, by SHA-256. Undoing the
+  adjustment gives a macro-F1 of about 0.822.
+- **Our 0.8751 is an accuracy** on the 4,500 requests alone, with 150 options and
+  no "out of scope". It is an easier task, so the two still cannot be compared
+  directly. This step puts both on the 5,500.
+- **Training data.** Its authors say that CLINC150 "train[s] on [its] own training
+  splits", that the data was cleaned of evaluation sets, and that a leak screen
+  runs on what they ship. This is their statement and has not been checked.
+- **Wording matters.** Its rules depend on how a question is asked, so the
+  benchmark's exact wording is used.
+- **Licence.** The code is Apache 2.0. The rule tables have their own terms: 37.6%
+  of their training questions come from sources flagged as non-commercial,
+  share-alike, of unknown licence, or written by a model or a machine. This step
+  runs the package locally and passes on none of it.
+
+### Method
+
+**Data.** CLINC150, the file of Step 3c, now with its out-of-scope requests as a
+151st label, `oos`:
+
+| part | in scope | out of scope | used for |
+| --- | ---: | ---: | --- |
+| training | 15,000 | 100 | training `bayes`, `softmax` and `pack` |
+| validation | 3,000 | 100 | cut-offs for passing on; the leak check |
+| test | 4,500 | 1,000 | the result, scored once |
+
+19 test requests also occur in the training part once case and punctuation are
+ignored. They stay in, as in the public benchmark, and the result is also given
+without them.
+
+**Systems.**
+
+| name | what it is | trained on |
+| --- | --- | --- |
+| `bayes` | Step 3c naive Bayes, alpha 0.05, unchanged | the 15,100 training requests |
+| `softmax` | Step 3d softmax regression, no penalty, 300 iterations (secondary) | the same |
+| `zero` | System Zero 0.11.0 as shipped | its authors' data, which include CLINC150 |
+| `pack` | a System Zero pack with default settings | the same 15,100 requests |
+
+Nothing is tuned for this step. `pack` against `bayes` compares the methods;
+`zero` against `bayes` compares what a user gets without any training.
+
+**Wording for `zero`:** as in the Decision Index code at `25c6ec7`: an empty state,
+"Classify the intent of this user request, or choose out of scope if none
+applies:", a line break and the request, with options `option_0` to `option_150`
+in alphabetical order of their labels. `pack` gets the request as the state and
+the same sentence as its question.
+
+### Checks before the result counts
+
+1. **Package.** Version 0.11.0, wheel SHA-256
+   `036ccb55a4ecdd0e50552c9828a95e6644270d1c8354b21936cae4edc3f0cd65`. Installed in
+   its own environment, never as a dependency of this project. `NOTICE` and
+   `DATA_SOURCES.md` are read in full. The run itself has no network access.
+2. **Same set-up as its authors.** `zero` must reach a macro-F1 within 0.01 of
+   0.822. If not, the set-up is examined and the reason recorded before anything
+   is compared. The answers of the other systems are not looked at until then.
+3. **Leak check.** If `DATA_SOURCES.md` names CLINC150 test requests, or `zero` is
+   more than 3 points more accurate on in-scope test than on in-scope validation
+   requests, its result is reported but leaves the rule. Passing does not prove
+   that there was no leak.
+
+### Part A: choosing the kind
+
+**Primary:** macro-F1 over the 151 labels on the 5,500 test requests, as
+`bayes` minus `pack` and `bayes` minus `zero`. Intervals are 95%, from 10,000
+paired resamples of the requests.
+
+**Rule: keep our own classifier if it is less than 2 points behind both.** The
+limit is tighter than the 5 points of Steps 7 to 11. There, a small loss bought a
+much smaller model. Here both are small and fast, so there is little to buy.
+
+- **Met:** keep `bayes` as the project's classifier. If it is also ahead of either
+  one with the whole interval above zero, say so for this data set only.
+- **Not met:** stop developing a classifier here. Recommend whichever System Zero
+  form won, with its licence terms, and spend the effort on copying exact fields,
+  which its pages do not offer.
+
+### Part B: knowing when it is wrong
+
+**Primary:** AUROC of the top probability for telling right answers from wrong
+ones, as in Step 10, for `bayes` and `pack`. System Zero's own guide says to
+distrust an answer that rests on no rule, so those answers rank as least sure.
+
+**Rule:** the definition of Step 10, 1 minus the top probability, stays unless
+`pack` is at least 0.02 better with the whole interval above zero. If it is, plan
+a test of its kind of confidence, the lower end of a rule's past record, on our
+own predictor. AUROC here compares whole systems that make different mistakes, so
+a win would be a reason for that test and not an answer.
+
+### Secondary, none of which changes a decision
+
+1. Accuracy: overall, in scope, and on out-of-scope requests.
+2. **Passing on in practice.** For each system, the lowest cut-off whose kept
+   answers on validation are right at least 90% of the time by the Wilson lower
+   bound, the method of System Zero's own guide. Then, on test: the share kept and
+   its accuracy.
+3. The same AUROC for `zero` and `softmax`.
+4. `zero` with one plain wording, "What is the intent of this request?", to show
+   how much the wording matters.
+5. The result without the 19 repeated requests.
+6. **Cost**, on the Apple M3 with the same Python, one process, one request at a
+   time: median and 95th percentile time; time from a new process to its first
+   answer (median of five); peak RSS; size on disk; training time. `bayes` is timed
+   without numpy, since System Zero does not use it, and with numpy beside it.
+
+### Predictions
+
+Written before any run; they are guesses. `bayes` reaches a macro-F1 between 0.80
+and 0.85 and is within 2 points of both, so the rule is met, narrowly. `pack` does
+not beat `zero`. All systems miss most out-of-scope requests, because 100 examples
+are few. The two AUROC values are within 0.02. `bayes` starts faster and uses
+less memory than `zero`.
+
+### Cost and setup
+
+- One download from PyPI, about 7 MB, with no dependencies. No large model and no
+  Kaggle. The author approves the installation separately.
+- The run time has not been measured. System Zero's own figure is 0.3 ms per
+  question, and `softmax` took 49 s to train in Step 3d.
+
+### Known limits
+
+- One data set, in English, with short requests.
+- The 4,500 in-scope test requests were scored in Steps 3c to 3e. The settings of
+  `bayes` and `softmax` were chosen on validation, but the choice of method was
+  made with those results known. System Zero's authors also report on these
+  requests, so neither side is new to them. The 1,000 out-of-scope requests have
+  not been used in this project.
+- System Zero answers many other kinds of question. A result on intents says
+  nothing about those.
+- Its live benchmark is edition 0.4.1; the code read here goes up to 0.3. Check 2
+  would show a difference in wording that matters.
