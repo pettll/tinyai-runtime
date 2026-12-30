@@ -3827,8 +3827,8 @@ The rule did not foresee this. It treats "System Zero wins" as one case, but the
 are two. For a kind of question that System Zero already covers, using it is better.
 For someone's own categories and own labels, what they would build is a pack, and
 there our classifier was more accurate, faster and a better judge of its own
-mistakes. The decision stands as written; whether to act on this difference is left
-to the author.
+mistakes. The result of the rule stands as written; what the author decided about
+this difference is below.
 
 `softmax`, also this project's, matched `zero` (0.822 against 0.823). It was
 secondary, so it does not change the decision either.
@@ -3836,6 +3836,19 @@ secondary, so it does not change the decision either.
 The cut-offs failed for a plain reason: 3% of the validation requests are out of
 scope, against 18% of the test requests. A cut-off chosen on one mix does not carry
 over to another. This matters for any design that passes unsure requests on.
+
+### The author's decision
+
+Taken on 2026-12-30, after the results were known. **It departs from the rule**, which
+said to stop developing a classifier here.
+
+- **Questions that System Zero already covers:** recommend System Zero as shipped,
+  with its licence terms.
+- **People's own categories and labels:** keep `bayes`.
+
+The reason is the comparison with `pack`: 2.4 points ahead on the same training data.
+That is one data set and System Zero's default settings, so it supports keeping
+`bayes` and does not show that it is better for own labels in general.
 
 ### Predictions against results
 
