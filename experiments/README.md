@@ -266,4 +266,4 @@ python experiments/system_zero_benchmark.py score
 python experiments/system_zero_benchmark.py cost
 ```
 
-`--dry-run` on each step uses 300 validation requests and shows no scores.
+`--dry-run` on each step uses 292 validation requests and shows no scores.

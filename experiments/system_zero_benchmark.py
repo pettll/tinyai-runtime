@@ -22,7 +22,7 @@ System Zero is not a dependency: ``--package`` names the folder it is installed 
   python experiments/system_zero_benchmark.py score
   python experiments/system_zero_benchmark.py cost
 
-``--dry-run`` uses 300 validation requests as the test and prints no scores.
+``--dry-run`` uses 292 validation requests as the test and prints no scores.
 """
 from __future__ import annotations
 

@@ -3547,10 +3547,13 @@ python experiments/distillation_benchmark.py score
 
 ## Step 14: our classifier against System Zero
 
-**Status: PLAN, approved on 2026-12-29. No test request has been scored.** The plan
-is fixed by the commit that adds `experiments/system_zero_benchmark.py`. The driver
-was tried on 300 validation requests, with the scores hidden. What changed between
-the approval and that commit is listed under "Changes before the run".
+**Status: DONE on 2026-12-29. The rule of part A is not met.** System Zero as shipped
+is 3.0 points ahead of our classifier; the limit was 2. The plan below was approved
+on 2026-12-29 and fixed by the commit that adds
+`experiments/system_zero_benchmark.py` (`3f62ab3`), before any test request was
+scored. The driver was tried on 292 validation requests, with the scores hidden.
+What changed between the approval and that commit is listed under "Changes before
+the run". Results follow the plan.
 
 ### Question
 
@@ -3743,3 +3746,116 @@ less memory than `zero`.
   nothing about those.
 - Its live benchmark is edition 0.4.1; the code read here goes up to 0.3. Check 2
   would show a difference in wording that matters.
+
+### Results
+
+`zero` reached a macro-F1 of 0.8225, against about 0.822 from its authors' own
+figure, so check 2 passed. Its in-scope accuracy was 0.876 on test and 0.884 on
+validation, so check 3 passed as well and `zero` stays in the rule.
+
+| system | macro-F1 | accuracy, all | accuracy, in scope | out-of-scope requests found | AUROC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `zero` | 0.823 | 0.788 | 0.876 | 39.5% | 0.861 |
+| `softmax` | 0.822 | 0.761 | 0.888 | 19.0% | 0.907 |
+| `bayes` | 0.792 | 0.729 | 0.875 | 7.1% | 0.913 |
+| `pack` | 0.768 | 0.701 | 0.852 | 1.7% | 0.778 |
+
+| comparison | difference | 95% interval |
+| --- | ---: | --- |
+| **macro-F1, `bayes` minus `zero` (primary)** | **-0.030** | -0.039 to -0.022 |
+| **macro-F1, `bayes` minus `pack` (primary)** | **+0.024** | +0.015 to +0.033 |
+| macro-F1, `bayes` minus `softmax` | -0.030 | -0.039 to -0.021 |
+| **AUROC, `bayes` minus `pack` (primary)** | **+0.135** | +0.122 to +0.148 |
+| AUROC, `bayes` minus `zero` | +0.052 | +0.041 to +0.063 |
+
+**Decision, part A: not met.** `bayes` is more than 2 points behind `zero`. By the
+rule, this project stops developing its own classifier and recommends System Zero as
+shipped for choosing a kind, with its licence terms. The effort goes to copying exact
+fields.
+
+**Decision, part B: the definition of Step 10 stays.** `pack` was not better at
+knowing when it is wrong; it was clearly worse.
+
+Cost, on an Apple M3 with Python 3.14.3, one request at a time:
+
+| | `bayes` | `pack` | `zero` |
+| --- | ---: | ---: | ---: |
+| median time per request | 0.18 ms | 0.54 ms | 1.50 ms |
+| 95th percentile | 0.28 ms | 0.59 ms | 2.11 ms |
+| new process to first answer | 0.07 s | 0.14 s | 1.00 s |
+| peak RSS | 39 MiB | 59 MiB | 493 MiB |
+| size on disk | 0.23 MB | 1.3 MB | 61 MB |
+| training time | 0.03 s | 11.6 s | done by its authors |
+
+Loading only the rules it needs, `zero` gave its first answer after 0.28 s and peaked
+at 313 MiB. The size of `pack` leaves out the package that runs it, and that of
+`bayes` leaves out this project's code. System Zero's own figure of 0.3 ms is for
+its public benchmark as a whole; this question has 151 options.
+
+Other secondary results:
+
+- **Wording.** With the plain question, `zero` scored 0.823, the same. The concern
+  that wording would matter did not show here.
+- **Repeated requests.** Leaving out the 19 repeats moved no score by more than 0.001.
+- **Passing on.** The cut-offs chosen on validation for 90% right kept 82% of the
+  requests for `bayes`, 85% for `softmax` and 86% for `zero`, but only 85%, 85% and
+  86% of the kept answers were right. None reached the 90%. No cut-off worked for
+  `pack`.
+
+**PENDING:** the time of `bayes` with numpy, in the plan as an extra figure, was not
+measured in this step. Step 3c has it for 150 options.
+
+### Where the gap comes from
+
+**NOTE:** this was worked out after the result was known and changes nothing above.
+
+- **On requests that belong to a kind, `bayes` and `zero` are level.** `zero` alone
+  was right on 194 of the 4,500, and `bayes` alone on 190.
+- **The gap is in the out-of-scope requests.** `zero` found 395 of 1,000 and `bayes`
+  71. The rules of `zero` for this question were counted from 1,971 out-of-scope
+  examples; `bayes` had 100.
+- **With the same training data, `bayes` won.** It beat `pack`, System Zero's method
+  trained on the same requests with default settings, by 2.4 points.
+
+### Interpretation
+
+The shipped System Zero appears to win through its training data rather than its way
+of counting. That is a reading of the points above, not a test: a test would train
+`bayes` with as many out-of-scope examples.
+
+The rule did not foresee this. It treats "System Zero wins" as one case, but there
+are two. For a kind of question that System Zero already covers, using it is better.
+For someone's own categories and own labels, what they would build is a pack, and
+there our classifier was more accurate, faster and a better judge of its own
+mistakes. The decision stands as written; whether to act on this difference is left
+to the author.
+
+`softmax`, also this project's, matched `zero` (0.822 against 0.823). It was
+secondary, so it does not change the decision either.
+
+The cut-offs failed for a plain reason: 3% of the validation requests are out of
+scope, against 18% of the test requests. A cut-off chosen on one mix does not carry
+over to another. This matters for any design that passes unsure requests on.
+
+### Predictions against results
+
+| prediction | result |
+| --- | --- |
+| `bayes` between 0.80 and 0.85 | wrong: 0.792 |
+| within 2 points of both, rule met | wrong: 3.0 behind `zero` |
+| `pack` does not beat `zero` | right: 5.4 points behind |
+| all miss most out-of-scope requests | right: the best found 39.5% |
+| AUROC of `bayes` and `pack` within 0.02 | wrong: 0.135 apart |
+| `bayes` starts faster and uses less memory than `zero` | right |
+
+### Reproduce
+
+Raw results, gitignored: `results/system-zero-check-20261230T015443Z.json`,
+`results/system-zero-score-20261230T015642Z.json` and
+`results/system-zero-cost-20261230T015834Z.json` (times in the names are UTC).
+
+```bash
+python experiments/system_zero_benchmark.py check
+python experiments/system_zero_benchmark.py score
+python experiments/system_zero_benchmark.py cost
+```

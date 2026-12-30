@@ -1,7 +1,7 @@
 # Related work: small, fast decisions in front of a large model
 
 Search date: 2026-12-29. Sources were read as web pages and abstracts, not in
-full, and nothing was installed or run. All figures below are the authors' own.
+full. The figures in the table are the authors' own.
 
 ## Closest: Semantic Router Labs
 
@@ -29,15 +29,13 @@ request, and a large "System Two" is used only where it is needed.
 - No comparison of bytes, bits and base64 was seen on the lab's site. That is not
   proof that none exists.
 
-## Not comparable yet
+## Compared directly
 
-System Zero reports 82.1 on CLINC150. According to the code of the Decision Index
-(<https://github.com/apolinario/decision-index>, read at `25c6ec7`), that is
-macro-F1 over 151 options, adjusted for chance, on 5,500 requests of which 1,000
-are out of scope. The naive Bayes classifier of Step 3c has an accuracy of 0.8751
-on the 4,500 in-scope requests with 150 options, an easier task. The two numbers
-must not be set against each other. Step 14 in `research.md` plans a comparison on
-the same 5,500.
+System Zero reports 82.1 on CLINC150: macro-F1 over 151 options, adjusted for chance,
+on 5,500 requests of which 1,000 are out of scope. Step 14 in `research.md` reproduced
+it (0.8225 before the adjustment) and scored this project's classifiers on the same
+requests: naive Bayes 0.792 and softmax regression 0.822. Step 3c's accuracy of 0.8751
+is on the 4,500 in-scope requests only and must not be set against the 82.1.
 
 ## Also relevant
 
