@@ -241,8 +241,9 @@ API-shaped payloads.
 
 Step 11, part A: the 7B model labels requests and the tagger is trained on its
 answers. Needs the SNIPS files, `llama-cpp-python` and the two model files of
-Step 5d, whose hashes are checked. On a Mac, build `llama-cpp-python` with
-`CMAKE_ARGS="-DGGML_METAL=off"` so that only the CPU is used.
+Step 5d, whose hashes are checked. On a Mac, `llama-cpp-python` 0.3.38 ignores
+`-DGGML_METAL=off`; for a CPU-only build, change that setting in its own
+`CMakeLists.txt`.
 
 ```bash
 python experiments/distillation_benchmark.py label MODEL.gguf --timing  # 20 development requests
